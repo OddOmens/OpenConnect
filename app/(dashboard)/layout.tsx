@@ -10,13 +10,14 @@ import type { ThemeId } from '@/lib/prefs'
 // The saved theme is read per request so the page arrives already in the right colours.
 export const dynamic = 'force-dynamic'
 
-function savedTheme(): ThemeId {
+function savedPrefs(): { theme: ThemeId; navCollapsed: boolean } {
   try {
-    return getUiPrefs().theme
+    return getUiPrefs()
   } catch {
-    return 'dark'
+    return { theme: 'dark', navCollapsed: false }
   }
 }
+const savedTheme = () => savedPrefs().theme
 
 export function generateMetadata(): Metadata {
   return {
@@ -35,9 +36,9 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
-  const theme = savedTheme()
+  const { theme, navCollapsed } = savedPrefs()
   return (
-    <html lang="en" className={theme === 'dark' ? 'dark' : undefined} data-theme={theme} suppressHydrationWarning>
+    <html lang="en" className={theme === 'dark' ? 'dark' : undefined} data-theme={theme} data-nav={navCollapsed ? 'collapsed' : undefined} suppressHydrationWarning>
       <head>
         {/* "System" can only be decided in the browser; do it before the first paint. */}
         {theme === 'system' && <script dangerouslySetInnerHTML={{ __html: SYSTEM_THEME_SCRIPT }} />}

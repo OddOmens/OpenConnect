@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Conversion**, a new dashboard section: impressions → product page views → first-time downloads → in-app purchases, with the rate at each step and its change in percentage points against the period before. Under it: impressions to downloads, proceeds per download, proceeds per 1,000 impressions and the share of redownloads. Under All Apps, every app's conversion rate side by side; apps with fewer than 20 page views are greyed out, since their rate is mostly noise. Click an app to open it.
+- **New key metrics** worked out from the others: Conversion Rate, Page View Rate, Impression Conversion, Proceeds per Download, Purchases per Download, Redownload Share, Downloads per Day and Proceeds per Day. Rates change in percentage points. Hover over one to see how it's calculated. Conversion Rate and Proceeds per Download are switched on; add the others from Customize. The Apps table gets a Conversion column.
+- **Customize on the dashboard.** The button next to the date range switches the dashboard into customizing: drag sections by their handle and metrics by their card to move them (or use the arrows on a touch screen), make sections full or half width, hide them, add hidden ones back, and set metrics per row. Changes save as you go.
+
+### Changed
+- **A new look, shared with Coffer and Quire.** Pages sit on a grey canvas beside a floating side bar with OpenConnect's places, and the app list moves into it on the dashboard and ASO pages. Fold the side bar down to icons with the button at its top; it stays folded. Each page has a large title (the selected app's name on the dashboard), with its controls beside it. Inter throughout, softer greys, rounder cards, and a blue accent. On phones, the large title scrolls away into a small one in the top bar.
+- Settings → Customize no longer has "App list: left or right side", since the app list is in the side bar.
+
 ## 1.6.0
 
 ### Added

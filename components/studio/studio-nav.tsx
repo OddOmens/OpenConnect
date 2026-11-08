@@ -13,6 +13,8 @@ export function StudioFrame({ children }: { children: React.ReactNode }) {
       <header className={styles.bar}>
         <div className={styles.inner}>
         <Link href="/" className={styles.brand}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.svg" alt="" width={24} height={24} style={{ borderRadius: 6 }} />
           OpenConnect
         </Link>
         <div className={styles.title}>Studio</div>

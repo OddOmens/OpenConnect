@@ -4,7 +4,7 @@
 import type { ThemeId } from './prefs'
 
 /** The page background in each theme (--background), for the browser and status bar around it. */
-export const THEME_COLORS = { light: '#ffffff', dark: '#09090b' } as const
+export const THEME_COLORS = { light: '#ffffff', dark: '#18181a' } as const
 
 /** Inline script for "system": picks light/dark before first paint and follows changes. */
 export const SYSTEM_THEME_SCRIPT =

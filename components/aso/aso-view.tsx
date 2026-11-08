@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowRight, CheckCircle2, Info, Lightbulb, Loader2, RefreshCw } from 'lucide-react'
-import { AppNav } from '@/components/nav/app-nav'
+import { AppFrame } from '@/components/nav/app-frame'
 import { AppSelector, type App } from '@/components/dashboard/app-selector'
 import { SyncStatusButton, useSyncStatus } from '@/components/dashboard/sync-status'
 import { Button } from '@/components/ui/button'
@@ -42,7 +42,7 @@ export async function asoAction(body: Record<string, unknown>) {
   return data
 }
 
-export function AsoView({ initialApps, initialPortfolio, sidebar }: { initialApps: App[]; initialPortfolio: PortfolioApp[]; sidebar: 'left' | 'right' }) {
+export function AsoView({ initialApps, initialPortfolio }: { initialApps: App[]; initialPortfolio: PortfolioApp[] }) {
   const [apps, setApps] = useState(initialApps)
   const visible = useMemo(() => apps.filter((a) => !a.hidden), [apps])
   // null = All Apps, as on the dashboard.
@@ -180,93 +180,94 @@ export function AsoView({ initialApps, initialPortfolio, sidebar }: { initialApp
 
   if (!visible.length) {
     return (
-      <div className="min-h-screen bg-background">
-        <AppNav active="aso" />
-        <main className="mx-auto max-w-(--breakpoint-2xl) px-4 py-16 text-center text-sm text-muted-foreground">No apps yet. Run a sync from the dashboard first.</main>
-      </div>
+      <AppFrame active="aso" title="ASO">
+        <main className="py-16 text-center text-sm text-muted-foreground">No apps yet. Run a sync from the dashboard first.</main>
+      </AppFrame>
     )
   }
 
+  const selectedApp = visible.find((a) => a.apple_id === appId)
+  const appSelector = (variant: 'side' | 'inline') => (
+    <AppSelector
+      variant={variant}
+      apps={apps}
+      selectedAppId={appId}
+      onSelect={select}
+      onToggleVisibility={toggleApp}
+      detail={appDetail}
+      allDetail={allKeywords ? `${allTop10}/${allKeywords} keywords in top 10` : `${portfolio.apps.length} apps`}
+      badge={(a) => byApp.get(a.apple_id)?.score ?? ''}
+      allBadge={allKeywords ? `${allTop10}/${allKeywords}` : ''}
+    />
+  )
+
   return (
-    <div className="min-h-screen bg-background">
-      <AppNav
-        active="aso"
-        actions={
-          <>
-            {appId && (
-              <select value={country} onChange={(e) => setCountries((c) => ({ ...c, [appId]: e.target.value }))} className={cn(selectCls, 'max-w-52')} aria-label="Storefront">
-                {countryOptions.markets.length > 0 && (
-                  <optgroup label="Your listing’s languages">
-                    {countryOptions.markets.map((m) => (
-                      <option key={m.country} value={m.country}>
-                        {countryToFlag(m.country)} {m.country_name}{m.locale_name ? ` · ${m.locale_name}` : ''} ({m.keywords})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label={countryOptions.markets.length ? 'Other storefronts' : 'Storefront'}>
-                  {countryOptions.rest.map((t) => <option key={t.code} value={t.code}>{countryToFlag(t.code)} {t.name}</option>)}
+    <AppFrame
+      active="aso"
+      title={selectedApp ? `ASO · ${selectedApp.name.split(':')[0]}` : 'ASO'}
+      description={selectedApp ? undefined : 'App Store search for every app'}
+      sidebar={appSelector('side')}
+      actions={
+        <>
+          {appId && (
+            <select value={country} onChange={(e) => setCountries((c) => ({ ...c, [appId]: e.target.value }))} className={cn(selectCls, 'max-w-52')} aria-label="Storefront">
+              {countryOptions.markets.length > 0 && (
+                <optgroup label="Your listing’s languages">
+                  {countryOptions.markets.map((m) => (
+                    <option key={m.country} value={m.country}>
+                      {countryToFlag(m.country)} {m.country_name}{m.locale_name ? ` · ${m.locale_name}` : ''} ({m.keywords})
+                    </option>
+                  ))}
                 </optgroup>
-              </select>
-            )}
-            {appId && (
-              <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing} title="Fetch the listing from App Store Connect and check this app’s keyword ranks now">
-                {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                <span className="ml-2 hidden md:inline">Refresh</span>
-              </Button>
-            )}
-            <SyncStatusButton sync={sync} />
-          </>
-        }
-      />
-
-      <div className={`mx-auto max-w-(--breakpoint-2xl) gap-6 px-4 py-6 sm:px-6 lg:grid lg:px-8 ${sidebar === 'right' ? 'lg:grid-cols-[minmax(0,1fr)_240px]' : 'lg:grid-cols-[240px_minmax(0,1fr)]'}`}>
-        <aside className={`mb-6 lg:mb-0 ${sidebar === 'right' ? 'lg:order-2' : ''}`}>
-          <div className="lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto">
-            <AppSelector
-              apps={apps}
-              selectedAppId={appId}
-              onSelect={select}
-              onToggleVisibility={toggleApp}
-              detail={appDetail}
-              allDetail={allKeywords ? `${allTop10}/${allKeywords} keywords in top 10` : `${portfolio.apps.length} apps`}
-            />
+              )}
+              <optgroup label={countryOptions.markets.length ? 'Other storefronts' : 'Storefront'}>
+                {countryOptions.rest.map((t) => <option key={t.code} value={t.code}>{countryToFlag(t.code)} {t.name}</option>)}
+              </optgroup>
+            </select>
+          )}
+          {appId && (
+            <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing} title="Fetch the listing from App Store Connect and check this app’s keyword ranks now">
+              {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              <span className="ml-2 hidden md:inline">Refresh</span>
+            </Button>
+          )}
+          <SyncStatusButton sync={sync} />
+        </>
+      }
+    >
+      <div className="mb-6 md:hidden">{appSelector('inline')}</div>
+      <main className="min-w-0 space-y-6">
+        {notice && (
+          <div className={cn('flex gap-3 rounded-lg border px-4 py-3 text-sm', notice.tone === 'warn' ? 'border-amber-500/30 bg-amber-500/10' : 'border-border bg-card')}>
+            {notice.tone === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+            <div>{notice.text}</div>
           </div>
-        </aside>
-
-        <main className="min-w-0 space-y-6">
-          {notice && (
-            <div className={cn('flex gap-3 rounded-lg border px-4 py-3 text-sm', notice.tone === 'warn' ? 'border-amber-500/30 bg-amber-500/10' : 'border-border bg-card')}>
-              {notice.tone === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
-              <div>{notice.text}</div>
-            </div>
-          )}
-          {!appId ? (
-            <PortfolioPanel apps={portfolio.apps} days={days} onDays={setDays} onSelect={select} />
-          ) : !data || (stale && data.overview?.app.apple_id !== appId) ? (
-            <Loading />
-          ) : !overview ? (
-            <div className="rounded-lg border border-border px-4 py-10 text-center text-sm text-muted-foreground">{data.error}</div>
-          ) : (
-            <div className={cn('space-y-6 transition-opacity', stale && 'opacity-60')}>
-              <Summary overview={overview} />
-              <NextSteps overview={overview} />
-              <KeywordsPanel
-                key={`${overview.app.apple_id}:${overview.country}`}
-                overview={overview}
-                onChange={load}
-                onCountry={(c) => setCountries((m) => ({ ...m, [overview.app.apple_id]: c }))}
-                onRefresh={refresh}
-                refreshing={refreshing}
-              />
-              <ListingPanel key={overview.app.apple_id} overview={overview} onRefresh={refresh} refreshing={refreshing} onSaved={load} />
-              <FunnelPanel overview={overview} days={days} onDays={setDays} />
-              <ChangesPanel overview={overview} onChange={load} />
-            </div>
-          )}
-        </main>
-      </div>
-    </div>
+        )}
+        {!appId ? (
+          <PortfolioPanel apps={portfolio.apps} days={days} onDays={setDays} onSelect={select} />
+        ) : !data || (stale && data.overview?.app.apple_id !== appId) ? (
+          <Loading />
+        ) : !overview ? (
+          <div className="rounded-lg border border-border px-4 py-10 text-center text-sm text-muted-foreground">{data.error}</div>
+        ) : (
+          <div className={cn('space-y-6 transition-opacity', stale && 'opacity-60')}>
+            <Summary overview={overview} />
+            <NextSteps overview={overview} />
+            <KeywordsPanel
+              key={`${overview.app.apple_id}:${overview.country}`}
+              overview={overview}
+              onChange={load}
+              onCountry={(c) => setCountries((m) => ({ ...m, [overview.app.apple_id]: c }))}
+              onRefresh={refresh}
+              refreshing={refreshing}
+            />
+            <ListingPanel key={overview.app.apple_id} overview={overview} onRefresh={refresh} refreshing={refreshing} onSaved={load} />
+            <FunnelPanel overview={overview} days={days} onDays={setDays} />
+            <ChangesPanel overview={overview} onChange={load} />
+          </div>
+        )}
+      </main>
+    </AppFrame>
   )
 }
 
@@ -287,11 +288,11 @@ export function countryListing(o: AsoOverview) {
 
 function Tile({ label, value, detail, tone }: { label: string; value: React.ReactNode; detail?: React.ReactNode; tone?: 'good' | 'bad' | 'warn' }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="text-[0.8125rem] text-muted-foreground">{label}</div>
       <div
         className={cn(
-          'mt-1 text-2xl font-semibold tabular-nums tracking-tight',
+          'mt-2 text-[1.75rem] font-medium leading-none tabular-nums tracking-tight',
           tone === 'good' && 'text-emerald-600 dark:text-emerald-400',
           tone === 'bad' && 'text-red-600 dark:text-red-400',
           tone === 'warn' && 'text-amber-600 dark:text-amber-400'

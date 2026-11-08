@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { AppNav } from '@/components/nav/app-nav'
+import { AppFrame } from '@/components/nav/app-frame'
 import { ScreenThumb, type PromoScreens } from './screen-thumb'
 import { PromoCardEditor } from './promo-card-editor'
 import { hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
@@ -437,22 +437,24 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
     }
   }
 
-  const rowCls = 'mx-auto flex max-w-(--breakpoint-2xl) flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-2.5 sm:px-6 lg:px-8'
+  const rowCls = 'flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-2.5'
   const labelCls = 'text-xs font-medium text-muted-foreground'
   const groupCls = 'flex flex-wrap items-center gap-x-2.5 gap-y-1.5'
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppNav
-        active="marketing"
-        actions={
+    <AppFrame
+      active="marketing"
+      title="Marketing"
+      description="Cards to share your numbers and promote your apps"
+      actions={
           <Button size="sm" onClick={() => run('all-cards', () => downloadAll(cards))} disabled={!!busy || !secure || !cards.length} title={secure ? undefined : 'Needs https://'} className="gap-1.5">
             {busy === 'all-cards' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             <span className="hidden sm:inline">Download all</span>
           </Button>
         }
-      >
-        <div className="mx-auto flex max-w-(--breakpoint-2xl) flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-2.5 sm:px-6 lg:px-8">
+      toolbar={
+        <>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-2.5">
           <Segmented
             value={mk.mode}
             onChange={(mode) => updateMk({ mode })}
@@ -598,7 +600,7 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
               />
             )}
             {promoApp && (
-              <div className="mx-auto grid max-w-(--breakpoint-2xl) gap-x-4 gap-y-2 border-t border-border px-4 py-2.5 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1fr_1.4fr_0.7fr_auto] lg:px-8">
+              <div className="grid gap-x-4 gap-y-2 border-t border-border px-4 py-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_0.7fr_auto]">
                 <label className="flex flex-col gap-1">
                   <span className={labelCls}>Headline</span>
                   <input value={copy.headline ?? ''} onChange={(e) => setCopy({ headline: e.target.value })} placeholder="Each template's own" maxLength={120} className={inputCls} />
@@ -632,7 +634,7 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
           </>
         ) : (
           <>
-            <nav aria-label="Card design" className="mx-auto flex max-w-(--breakpoint-2xl) gap-1 overflow-x-auto border-t border-border px-4 py-2 sm:px-6 lg:px-8">
+            <nav aria-label="Card design" className="flex gap-1 overflow-x-auto border-t border-border px-4 py-2">
               {(Object.keys(SHARE_TEMPLATES) as ShareTemplateId[]).map((t) => {
                 const Icon = TEMPLATE_ICONS[t]
                 return (
@@ -652,7 +654,7 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
               })}
             </nav>
             {template !== 'overview' && (
-              <p className="mx-auto max-w-(--breakpoint-2xl) border-t border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-6 lg:px-8">{TEMPLATE_NOTES[template]}</p>
+              <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">{TEMPLATE_NOTES[template]}</p>
             )}
             {template === 'overview' && (
               <div className={rowCls}>
@@ -683,9 +685,10 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
             )}
           </>
         )}
-      </AppNav>
-
-      <main className="mx-auto max-w-(--breakpoint-2xl) px-4 py-6 sm:px-6 lg:px-8">
+        </>
+      }
+    >
+      <main>
         {!secure && (
           <div className="mb-6 flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
@@ -775,6 +778,6 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
           </DialogContent>
         )}
       </Dialog>
-    </div>
+    </AppFrame>
   )
 }

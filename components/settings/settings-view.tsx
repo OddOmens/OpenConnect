@@ -9,7 +9,7 @@ import { CHARTS, CURRENCIES, ChartId, NotifyConfig, RANGES, RangeId, SyncConfig,
 import { applyTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SecuritySection } from "./security-section"
-import { AppNav } from "@/components/nav/app-nav"
+import { AppFrame } from "@/components/nav/app-frame"
 import { ApiTokensSection } from "./api-tokens-section"
 import { CustomizeSettings } from "./customize-settings"
 import { Panel, Row } from "./panel"
@@ -83,16 +83,8 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppNav active="settings" />
-
-      {/* Lined up with the top bar, like the other pages; the Saved note shows here, once. */}
-      <div className="mx-auto flex max-w-(--breakpoint-2xl) items-center justify-between gap-4 px-4 pt-3 sm:px-6 md:pt-6 lg:px-8">
-        {/* On phones the top bar already says Settings. */}
-        <h1 className="hidden text-lg font-semibold tracking-tight md:block">Settings</h1>
-        {savedNote}
-      </div>
-      <div className="mx-auto max-w-(--breakpoint-2xl) gap-8 px-4 py-6 sm:px-6 md:grid md:grid-cols-[200px_minmax(0,48rem)] lg:px-8">
+    <AppFrame active="settings" title="Settings" actions={savedNote}>
+      <div className="gap-8 md:grid md:grid-cols-[180px_minmax(0,48rem)]">
         <nav aria-label="Settings sections" className="mb-6 flex gap-1 overflow-x-auto md:mb-0 md:flex-col">
           {(Object.keys(SECTIONS) as SectionKey[]).map((key) => {
             const { label, icon: Icon } = SECTIONS[key]
@@ -102,8 +94,8 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
                 onClick={() => open(key)}
                 aria-current={section === key ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors",
-                  section === key ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors [&>svg]:shrink-0",
+                  section === key ? "bg-card font-medium text-foreground shadow-xs ring-1 ring-border" : "text-foreground/80 hover:bg-accent hover:text-foreground [&>svg]:text-muted-foreground"
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -132,7 +124,7 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
           {section === "about" && <About version={version} />}
         </main>
       </div>
-    </div>
+    </AppFrame>
   )
 }
 

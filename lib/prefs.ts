@@ -3,6 +3,7 @@
 export const SECTIONS = {
   kpis: 'Key Metrics',
   history: 'History',
+  funnel: 'Conversion',
   apps: 'Apps',
   forecast: 'Projections',
   map: 'World Map',
@@ -29,8 +30,39 @@ export const KPIS = {
   countries: 'Storefronts Available',
   reach: 'Countries Reached',
   bestRank: 'Best Chart Rank',
+  // Worked out from the numbers above.
+  conversion: 'Conversion Rate',
+  pageViewRate: 'Page View Rate',
+  impressionConversion: 'Impression Conversion',
+  proceedsPerDownload: 'Proceeds per Download',
+  purchasesPerDownload: 'Purchases per Download',
+  redownloadShare: 'Redownload Share',
+  downloadsPerDay: 'Downloads per Day',
+  proceedsPerDay: 'Proceeds per Day',
 } as const
 export type KpiId = keyof typeof KPIS
+
+/** The metrics in groups, for the pickers. */
+export const KPI_GROUPS: { label: string; ids: KpiId[] }[] = [
+  { label: 'Totals', ids: ['downloads', 'redownloads', 'updates', 'iap', 'proceeds', 'impressions', 'pageViews', 'activeSubs'] },
+  { label: 'Rates & averages', ids: ['conversion', 'pageViewRate', 'impressionConversion', 'proceedsPerDownload', 'purchasesPerDownload', 'redownloadShare', 'downloadsPerDay', 'proceedsPerDay'] },
+  { label: 'App Store', ids: ['rating', 'ratingCount', 'countries', 'reach', 'bestRank'] },
+]
+
+/** How each worked-out metric is calculated, for its tooltip. */
+export const KPI_FORMULAS: Partial<Record<KpiId, string>> = {
+  conversion: 'First-time downloads ÷ product page views',
+  pageViewRate: 'Product page views ÷ impressions',
+  impressionConversion: 'First-time downloads ÷ impressions',
+  proceedsPerDownload: 'Proceeds ÷ first-time downloads',
+  purchasesPerDownload: 'In-app purchase units ÷ first-time downloads',
+  redownloadShare: 'Redownloads ÷ all downloads (first-time and redownloads)',
+  downloadsPerDay: 'First-time downloads ÷ days in the range',
+  proceedsPerDay: 'Proceeds ÷ days in the range',
+}
+
+// Metrics added after a dashboard was set up start hidden, except these.
+const NEW_KPIS_SHOWN: KpiId[] = ['conversion', 'proceedsPerDownload']
 
 export const TERRITORY_COLUMNS = {
   first_time: 'First-Time',
@@ -52,6 +84,7 @@ export const APP_COLUMNS = {
   proceeds: 'Proceeds',
   impressions: 'Impressions',
   page_views: 'Page Views',
+  conversion: 'Conversion',    // first-time downloads ÷ page views
 } as const
 export type AppColumn = keyof typeof APP_COLUMNS
 
@@ -262,7 +295,7 @@ export interface UiPrefs {
   sectionWidths: Partial<Record<SectionId, SectionWidth>>   // missing = full width; two halves side by side share a row
   kpiOrder: KpiId[]
   kpiColumns: 3 | 4 | 5 | 6
-  sidebar: 'left' | 'right'
+  navCollapsed: boolean          // the side bar folded down to icons
   hiddenKpis: KpiId[]
   hiddenTerritoryColumns: TerritoryColumn[]
   hiddenAppColumns: AppColumn[]
@@ -317,8 +350,8 @@ export const DEFAULT_PREFS: UiPrefs = {
   sectionWidths: {},
   kpiOrder: Object.keys(KPIS) as KpiId[],
   kpiColumns: 4,
-  sidebar: 'left',
-  hiddenKpis: ['updates'],
+  navCollapsed: false,
+  hiddenKpis: ['updates', 'impressionConversion', 'purchasesPerDownload', 'redownloadShare', 'proceedsPerDay'],
   hiddenTerritoryColumns: [],
   hiddenAppColumns: ['updates'],
   hiddenStoreColumns: ['toppaid'],
@@ -376,6 +409,10 @@ export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs 
   })
   p.sectionOrder = order
   const kpis = Object.keys(KPIS) as KpiId[]
+  if (saved?.kpiOrder) {
+    const added = kpis.filter((k) => !saved.kpiOrder!.includes(k) && !NEW_KPIS_SHOWN.includes(k) && !p.hiddenKpis.includes(k))
+    p.hiddenKpis = [...p.hiddenKpis, ...added]
+  }
   p.kpiOrder = [...p.kpiOrder.filter((k) => kpis.includes(k)), ...kpis.filter((k) => !p.kpiOrder.includes(k))]
   if (!SHARE_HEROES[p.share.hero]) p.share.hero = DEFAULT_PREFS.share.hero
   if (!SHARE_TEMPLATES[p.share.template]) p.share.template = DEFAULT_PREFS.share.template

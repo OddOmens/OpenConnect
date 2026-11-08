@@ -23,8 +23,9 @@
   border-bottom: 1px solid var(--border);
   background: var(--background);
   color: var(--foreground);
-  /* Tailwind's font-sans, which the dashboard uses. */
-  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  /* The dashboard's font-sans: Inter, as in Coffer and Quire. */
+  font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  font-feature-settings: "cv11", "ss03";
   font-size: 14px;
   line-height: 20px;
 }
@@ -39,6 +40,9 @@
   padding: 0 32px;
 }
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
   font-size: 16px;
   line-height: 24px;
@@ -116,7 +120,7 @@
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--border);
     background: var(--background);
-    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
     -webkit-user-select: none;
     user-select: none;
   }
@@ -141,9 +145,10 @@
 .tabBarItem:active {
   opacity: 0.6;
 }
+/* The dashboard's accent (--tint). */
 .tabBarItem[aria-current='page'] {
-  color: #007aff;
+  color: #3b5bdb;
 }
 :global(:root[data-theme='dark']) .tabBarItem[aria-current='page'] {
-  color: #0a84ff;
+  color: #748ffc;
 }

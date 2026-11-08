@@ -8,7 +8,7 @@ import { Segmented, Toggle } from "@/components/dashboard/section"
 import type { App } from "@/components/dashboard/app-selector"
 import { Panel } from "./panel"
 import {
-  APP_COLUMNS, BREAKDOWN_TABS, DEFAULT_PREFS, REACH_ITEMS, HISTORY_SERIES, KPIS, MAP_ITEMS, SECTIONS, STORE_COLUMNS, SUBSCRIPTION_ITEMS, TERRITORY_COLUMNS,
+  APP_COLUMNS, BREAKDOWN_TABS, DEFAULT_PREFS, KPI_FORMULAS, REACH_ITEMS, HISTORY_SERIES, KPIS, MAP_ITEMS, SECTIONS, STORE_COLUMNS, SUBSCRIPTION_ITEMS, TERRITORY_COLUMNS,
   AppColumn, BreakdownTab, HistorySeries, ReachItem, KpiId, MapItem, SectionId, SectionWidth, StoreColumn, SubscriptionItem, TerritoryColumn, UiPrefs,
 } from "@/lib/prefs"
 import { ConfirmButton } from "@/components/ui/confirm-button"
@@ -82,13 +82,6 @@ export function CustomizeSettings({ prefs, onPrefs, apps, onToggleApp }: Props) 
       <Panel title="Layout" description="Where things sit on the dashboard.">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1.5 text-sm">
-            <span className="font-medium">App list</span>
-            <select value={prefs.sidebar} onChange={(e) => onPrefs({ sidebar: e.target.value as UiPrefs["sidebar"] })} className={inputCls}>
-              <option value="left">Left side</option>
-              <option value="right">Right side</option>
-            </select>
-          </label>
-          <label className="space-y-1.5 text-sm">
             <span className="font-medium">Key metrics per row</span>
             <select value={prefs.kpiColumns} onChange={(e) => onPrefs({ kpiColumns: Number(e.target.value) as UiPrefs["kpiColumns"] })} className={inputCls}>
               {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -122,12 +115,15 @@ export function CustomizeSettings({ prefs, onPrefs, apps, onToggleApp }: Props) 
         </div>
       </Panel>
 
-      <Panel title="Key metrics" description="The cards across the top of the dashboard, in this order.">
+      <Panel title="Key metrics" description="The cards across the top of the dashboard, in this order. You can also drag them around on the dashboard: Customize.">
         <div className="divide-y divide-border rounded-md border border-border">
           {prefs.kpiOrder.map((id, i) => (
             <div key={id} className="flex items-center gap-3 px-3 py-1.5">
               <Switch checked={!prefs.hiddenKpis.includes(id)} onCheckedChange={() => onPrefs({ hiddenKpis: toggleIn(prefs.hiddenKpis, id) })} />
-              <span className="flex-1 text-sm">{KPIS[id]}</span>
+              <span className="flex min-w-0 flex-1 flex-col text-sm">
+                {KPIS[id]}
+                {KPI_FORMULAS[id] && <span className="truncate text-xs text-muted-foreground">{KPI_FORMULAS[id]}</span>}
+              </span>
               {arrows(KPIS[id], i, prefs.kpiOrder.length, (d) => moveKpi(id, d))}
             </div>
           ))}

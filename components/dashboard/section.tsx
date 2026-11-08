@@ -21,8 +21,8 @@ export function Section({ title, description, actions, onHide, className, conten
     <Card className={cn("overflow-hidden", className)}>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-4">
         <div className="min-w-0 space-y-1">
-          <CardTitle className="text-base font-semibold">{title}</CardTitle>
-          {description && <CardDescription className="text-xs">{description}</CardDescription>}
+          <CardTitle className="text-[0.9375rem] font-semibold tracking-tight">{title}</CardTitle>
+          {description && <CardDescription className="text-[0.8125rem]">{description}</CardDescription>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {actions}
@@ -51,15 +51,15 @@ interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ value, options, onChange, className }: SegmentedProps<T>) {
   return (
-    <div className={cn("inline-flex rounded-md border border-border bg-background p-0.5", className)}>
+    <div className={cn("inline-flex rounded-lg bg-muted p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           aria-pressed={value === o.value}
           className={cn(
-            "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-            value === o.value ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
+            "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+            value === o.value ? "bg-background text-foreground shadow-xs dark:bg-input" : "text-muted-foreground hover:text-foreground"
           )}
         >
           {o.label}

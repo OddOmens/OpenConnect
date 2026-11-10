@@ -343,6 +343,13 @@ export function loginBlockedFor(req: Request): number {
   return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
 }
 
+/** Writes a sign-in to the server log, so a log watcher can alert on it. */
+export function logSignIn(req: Request, ok: boolean, why = 'wrong password') {
+  const from = clientKey(req).replace(/[^0-9a-fA-F:.]/g, '').slice(0, 45) || 'direct';
+  if (ok) console.log(`[auth] signed in from ${from}`);
+  else console.warn(`[auth] sign-in failed from ${from} (${why})`);
+}
+
 export function recordLoginResult(req: Request, ok: boolean) {
   const failures = (g.__loginFailures ??= new Map());
   for (const limit of LIMITS) {

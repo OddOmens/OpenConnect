@@ -8,6 +8,7 @@ import {
   deleteAllSessions,
   deleteSession,
   guard,
+  logSignIn,
   loginBlockedFor,
   passwordSource,
   recordLoginResult,
@@ -58,9 +59,13 @@ export async function POST(request: Request) {
     case 'login': {
       if (!passwordSource()) return NextResponse.json({ error: 'No password set yet.' }, { status: 409 });
       const wait = loginBlockedFor(request);
-      if (wait) return NextResponse.json({ error: `Too many attempts. Try again in ${wait}s.` }, { status: 429 });
+      if (wait) {
+        logSignIn(request, false, 'too many attempts');
+        return NextResponse.json({ error: `Too many attempts. Try again in ${wait}s.` }, { status: 429 });
+      }
       const ok = typeof body.password === 'string' && checkPassword(body.password);
       recordLoginResult(request, ok);
+      logSignIn(request, ok);
       if (!ok) return NextResponse.json({ error: 'Wrong password.' }, { status: 401 });
       return signedIn(request);
     }

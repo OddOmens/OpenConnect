@@ -8,6 +8,7 @@
 - **Customize on the dashboard.** The button next to the date range switches the dashboard into customizing: drag sections by their handle and metrics by their card to move them (or use the arrows on a touch screen), make sections full or half width, hide them, add hidden ones back, and set metrics per row. Changes save as you go.
 
 ### Changed
+- **New app icon.** A white area chart on solid black, in the browser tab, on the Home Screen and in the side bar.
 - **A new look, shared with Coffer and Quire.** Pages sit on a grey canvas beside a floating side bar with OpenConnect's places, and the app list moves into it on the dashboard and ASO pages. Fold the side bar down to icons with the button at its top; it stays folded. Each page has a large title (the selected app's name on the dashboard), with its controls beside it. Inter throughout, softer greys, rounder cards, and a blue accent. On phones, the large title scrolls away into a small one in the top bar.
 - Settings → Customize no longer has "App list: left or right side", since the app list is in the side bar.
 

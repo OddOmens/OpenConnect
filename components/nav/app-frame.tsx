@@ -105,7 +105,7 @@ function SideBar({ active, children }: { active: NavPage; children?: React.React
         <div className="flex items-center gap-1 px-3 pt-3 pb-1 nav-collapsed:justify-center nav-collapsed:px-0">
           <Link href="/" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 nav-collapsed:hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="" className="h-6 w-6 shrink-0 rounded-md" />
+            <img src="/icon.svg" alt="" className="h-6 w-6 shrink-0 rounded-md ring-1 ring-border" />
             <span className="truncate text-[0.9375rem] font-semibold tracking-tight">OpenConnect</span>
           </Link>
           <button onClick={toggle} title="Fold the side bar" aria-label="Fold the side bar" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground">

@@ -47,7 +47,7 @@ export function LoginForm({ mode, minLength, passwordFromEnv, next = '/' }: Prop
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="" className="h-7 w-7 rounded-lg" />
+            <img src="/icon.svg" alt="" className="h-7 w-7 rounded-lg ring-1 ring-border" />
             <h1 className="text-lg font-semibold tracking-tight">OpenConnect</h1>
           </div>
           <p className="text-sm text-muted-foreground">

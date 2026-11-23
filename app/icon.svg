@@ -1,12 +1,2 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c21"/><stop offset="1" stop-color="#09090b"/></linearGradient>
-    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset="1" stop-color="#0a84ff"/></linearGradient>
-  </defs>
-  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
-  <g transform="translate(512 512) scale(1) translate(-512 -512)">
-    <rect x="217" y="532" width="150" height="240" rx="44" fill="#fafafa" fill-opacity="0.55"/>
-    <rect x="437" y="392" width="150" height="380" rx="44" fill="#fafafa" fill-opacity="0.8"/>
-    <rect x="657" y="232" width="150" height="540" rx="44" fill="url(#blue)" fill-opacity="1"/>
-  </g>
-</svg>
+<!-- Lucide "chart-area" icon (ISC licence), white on black. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="0" y="0" width="512" height="512" rx="112" fill="#000"/><g transform="translate(102.4 102.4) scale(12.8)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 11.207a.5.5 0 0 1 .146-.353l2-2a.5.5 0 0 1 .708 0l3.292 3.292a.5.5 0 0 0 .708 0l4.292-4.292a.5.5 0 0 1 .854.353V16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z"/></g></svg>

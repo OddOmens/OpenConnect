@@ -15,12 +15,13 @@ import { OverviewCard } from './overview';
 import { MapCard, MilestoneCard, RatingCard, ReachCard, ReviewCard } from './templates';
 import { PromoCard, PROMO_SIZES, PromoOptions } from './promo';
 import { drawCard } from './pool';
+import { backdrop, grain, iconAccent } from './backdrop';
 import { RENDER_VERSION } from './version';
 import { listing, promoData } from '@/lib/marketing';
 import { PREVIEW_SHOT_WIDTH, promoScreens, promoShots, promoVersion, SHOT_WIDTH, statsVersion } from '@/lib/promo-screens';
 import { prune, readCached, writeCached } from '@/lib/disk-cache';
 import {
-  PROMO_FORMATS, PROMO_STYLES, PROMO_TEMPLATES, PromoFormatId, PromoStyleId, PromoTemplateId, SHARE_HEROES, SHARE_STATS, ShareHeroId, ShareStatId,
+  AUTO_ACCENT, PROMO_FORMATS, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId, SHARE_HEROES, SHARE_STATS, ShareHeroId, ShareStatId,
 } from '@/lib/prefs';
 
 // --- Rendered PNG cache -------------------------------------------------------------
@@ -63,6 +64,8 @@ const inFlight = new Map<string, Promise<Buffer | null>>();
 
 /** From memory, else disk, else drawn now (and kept in both). */
 function cachedPng(key: string, draw: () => Promise<Buffer | null>): Promise<Buffer | null> {
+  // `next dev` reloads the drawing code without changing the key: always draw afresh there.
+  if (process.env.NODE_ENV === 'development') return draw();
   const hit = recall(key);
   if (hit) return Promise.resolve(hit);
   let job = inFlight.get(key);
@@ -165,12 +168,18 @@ const etagOf = (key: string) => `"${crypto.createHash('sha1').update(key).digest
 async function promoCard(q: URLSearchParams, template: PromoTemplateId): Promise<CardResult> {
   const appId = q.get('app');
   if (!appId || appId === 'all') return { ok: false, status: 400, message: 'Promo cards are for one app' };
-  const accent = `#${q.get('accent') ?? ''}`;
+  // No accent, or 'auto': the colour of the app's icon.
+  const accentParam = q.get('accent') ?? AUTO_ACCENT;
+  const accent = `#${accentParam}`;
+  const own = /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : null;
+  const apps = own ? null : await promoData(appId);
+  const iconForAccent = own ? null : await inlineLargeIcon(apps?.icon ?? null);
   const o: PromoOptions = {
     template,
     format: (q.get('format') && q.get('format')! in PROMO_FORMATS ? q.get('format') : '4x5') as PromoFormatId,
-    style: (q.get('style') && q.get('style')! in PROMO_STYLES ? q.get('style') : 'gradient') as PromoStyleId,
-    accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : '#3b82f6',
+    style: (q.get('style') && q.get('style')! in PROMO_STYLES ? q.get('style') : 'aura') as PromoStyleId,
+    type: (q.get('type') && q.get('type')! in PROMO_TYPES ? q.get('type') : 'sans') as PromoTypeId,
+    accent: own ?? iconAccent(iconForAccent),
     frameColor: /^#[0-9a-f]{6}$/i.test(`#${q.get('frame')}`) ? `#${q.get('frame')}`.toLowerCase() : '#2c2c30',
     showBadge: q.get('badge') !== '0',
     showRating: q.get('rating') !== '0',
@@ -199,7 +208,9 @@ async function promoCard(q: URLSearchParams, template: PromoTemplateId): Promise
         const [data, screenshots] = await Promise.all([promoData(appId), shots.load()]);
         if (!data) return null;
         const icon = await inlineLargeIcon(data.icon);
-        return draw(<PromoCard data={data} images={{ icon, screenshots }} o={o} />, o.format, scale);
+        const { width, height } = PROMO_SIZES[o.format];
+        const images = { icon, screenshots, backdrop: backdrop(o.style, o.accent, width, height), grain: grain(o.format, width, height) };
+        return draw(<PromoCard data={data} images={images} o={o} />, o.format, scale);
       }),
   };
 }

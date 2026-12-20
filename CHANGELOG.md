@@ -5,12 +5,20 @@
 ### Added
 - **Conversion**, a new dashboard section: impressions → product page views → first-time downloads → in-app purchases, with the rate at each step and its change in percentage points against the period before. Under it: impressions to downloads, proceeds per download, proceeds per 1,000 impressions and the share of redownloads. Under All Apps, every app's conversion rate side by side; apps with fewer than 20 page views are greyed out, since their rate is mostly noise. Click an app to open it.
 - **New key metrics** worked out from the others: Conversion Rate, Page View Rate, Impression Conversion, Proceeds per Download, Purchases per Download, Redownload Share, Downloads per Day and Proceeds per Day. Rates change in percentage points. Hover over one to see how it's calculated. Conversion Rate and Proceeds per Download are switched on; add the others from Customize. The Apps table gets a Conversion column.
+- **Hook**, a new promo card made for organic posts: one big scroll-stopping line (the App Store description's first sentence until you type your own) with two iPhones tilting up from the bottom edge, and the app's rating, downloads and countries in laurels.
+- **Promo cards match each app.** The accent now comes from the app's icon by default ("Icon" in Accent), so every app's cards are in its own colours. The palette colours and custom colour still work.
+- **Two new styles: Aura** (a soft mesh of the app's colour on warm white) **and Ink** (near-black with the colour glowing up from below). Aura is the default for new setups. The darker styles get a fine film grain, so large areas of colour don't band.
+- **Serif headlines.** Type: Sans or Serif, for all cards or one. Serif sets headlines in an editorial serif with the accent words in italic.
+- **Accent words in headlines.** Put \*stars\* around words to set them in the accent colour (or on a marker, on Gradient and Bold, or in italic, in Serif). The cards' own headlines use it ("Meet \*Fen\*", "Loved In \*103 Countries\*").
+- **Laurels.** Launch, Hook and Download show the rating, downloads and countries between laurel branches, as award-winning App Store pages do.
+- **Post kit.** A card's popup has the words to post with it: a caption with hashtags (Instagram, Threads, TikTok, LinkedIn), a short post that fits X with the link, and alt text, each with a Copy button. They follow the card's own wording.
 - **Customize on the dashboard.** The button next to the date range switches the dashboard into customizing: drag sections by their handle and metrics by their card to move them (or use the arrows on a touch screen), make sections full or half width, hide them, add hidden ones back, and set metrics per row. Changes save as you go.
 
 ### Changed
 - **New app icon.** A white area chart on solid black, in the browser tab, on the Home Screen and in the side bar.
 - **A new look, shared with Coffer and Quire.** Pages sit on a grey canvas beside a floating side bar with OpenConnect's places, and the app list moves into it on the dashboard and ASO pages. Fold the side bar down to icons with the button at its top; it stays folded. Each page has a large title (the selected app's name on the dashboard), with its controls beside it. Inter throughout, softer greys, rounder cards, and a blue accent. On phones, the large title scrolls away into a small one in the top bar.
 - Settings → Customize no longer has "App list: left or right side", since the app list is in the side bar.
+- **Promo cards look sharper.** A proper "Download on the App Store" badge with the Apple mark, larger phones that run off the edge, soft shadows under the phones, bigger type on Launch so it reads in a feed, and 9:16 cards keep their words clear of the bars Stories, Reels and TikTok draw over the top.
 
 ## 1.6.0
 

@@ -965,7 +965,8 @@ server.registerTool(
     title: 'Marketing: render a card',
     description:
       'Render a Marketing card to PNG, saved on this Mac, and show it. Stats cards (overview, reach, map, rating, review, milestone) take range, format 4x5|9x16, theme, hero, stats, list, pick. ' +
-      'Promo cards for one app (launch, update, screens, feature, store, loved, reviews, highlight, rated, milestone, download) take format 1x1|4x5|9x16|16x9, style, accent, frame, badge, rating, headline, tagline, cta, notes, shots, quotes, reviews, review. Empty text uses the template wording; \\n breaks lines.',
+      'Promo cards for one app (launch, hook, update, screens, feature, store, loved, reviews, highlight, rated, milestone, download) take format 1x1|4x5|9x16|16x9, style, accent, type, frame, badge, rating, headline, tagline, cta, notes, shots, quotes, reviews, review. Empty text uses the template wording; \\n breaks lines; *stars* around words make them the accent. ' +
+      'For organic posts, hook (a big text hook over tilted phones) in aura or ink works best; marketing_promo_material has caption facts.',
     inputSchema: {
       app: mAppArg,
       template: z.enum([...marketing.STATS_TEMPLATES, ...marketing.PROMO_TEMPLATES]),
@@ -976,8 +977,9 @@ server.registerTool(
       stats: z.array(z.string()).optional().describe('Overview: tiles in order (see marketing_catalog statsCards.stats)'),
       list: z.boolean().optional().describe('Overview: show top markets / top apps'),
       pick: z.number().int().optional().describe('Review card: which review (0 = newest good one)'),
-      style: z.enum(['studio', 'light', 'gradient', 'bold', 'glow']).optional().describe('Promo cards'),
-      accent: z.string().optional().describe('Promo: #rrggbb'),
+      style: z.enum(['aura', 'ink', 'gradient', 'bold', 'glow', 'light', 'studio']).optional().describe('Promo cards. Default aura'),
+      accent: z.string().optional().describe('Promo: #rrggbb, or auto (default: the app icon\'s colour)'),
+      type: z.enum(['sans', 'serif']).optional().describe('Promo: headline type; serif sets *accent words* in italic'),
       frame: z.string().optional().describe('Promo: iPhone frame #rrggbb'),
       badge: z.boolean().optional().describe('Promo: "Download on the App Store" button'),
       rating: z.boolean().optional().describe('Promo: show the rating'),

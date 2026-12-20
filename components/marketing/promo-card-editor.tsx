@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Download, Loader2, RotateCcw } from 'lucide-react'
+import { Check, Copy, Download, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/dashboard/section'
 import {
-  PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_STYLES, PROMO_TEMPLATES, REVIEW_COUNTS,
-  type PromoCardSettings, type PromoFormatId, type PromoStyleId, type PromoTemplateId, type ReviewCount, type UiPrefs,
+  AUTO_ACCENT, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, REVIEW_COUNTS,
+  type PromoCardSettings, type PromoFormatId, type PromoStyleId, type PromoTemplateId, type PromoTypeId, type ReviewCount, type UiPrefs,
 } from '@/lib/prefs'
 import { PROMO_USES, type ResolvedPromo } from '@/lib/promo-settings'
+import { postCopy } from '@/lib/post-copy'
 import { fmtDate } from '@/lib/format'
 import { TERRITORY_BY_CODE } from '@/lib/territories'
 import { cn } from '@/lib/utils'
@@ -37,6 +38,35 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
       <span className="text-xs text-muted-foreground">{label}</span>
       <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    </div>
+  )
+}
+
+/** A block of text to paste somewhere, with a Copy button. */
+function CopyBlock({ label, text, hint }: { label: string; text: string; hint?: string }) {
+  const [done, setDone] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setDone(true)
+      setTimeout(() => setDone(false), 1500)
+    } catch {
+      // no clipboard (plain http): the text can still be selected by hand
+    }
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          {label}
+          {hint && <span className="ml-1.5 text-[11px] opacity-70">{hint}</span>}
+        </span>
+        <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px]" onClick={copy}>
+          {done ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+          {done ? 'Copied' : 'Copy'}
+        </Button>
+      </div>
+      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs select-text">{text}</p>
     </div>
   )
 }
@@ -271,6 +301,17 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
                 {(Object.keys(PROMO_STYLES) as PromoStyleId[]).map((st) => <option key={st} value={st}>{PROMO_STYLES[st]}</option>)}
               </select>
             </Row>
+            <Row label="Type">
+              <select
+                value={own.type ?? ''}
+                onChange={(e) => setOwn({ type: (e.target.value || undefined) as PromoTypeId | undefined })}
+                className={selectSmCls}
+                aria-label="Type"
+              >
+                <option value="">All cards ({PROMO_TYPES[mk.type]})</option>
+                {(Object.keys(PROMO_TYPES) as PromoTypeId[]).map((t) => <option key={t} value={t}>{PROMO_TYPES[t]}</option>)}
+              </select>
+            </Row>
             <Row label="Accent">
               <button
                 onClick={() => setOwn({ accent: undefined })}
@@ -279,6 +320,13 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
               >
                 All
               </button>
+              <button
+                onClick={() => setOwn({ accent: AUTO_ACCENT })}
+                title="Match the app icon"
+                aria-label="Accent: match the app icon"
+                className={cn('h-6 w-6 rounded-full border-2', own.accent === AUTO_ACCENT ? 'border-foreground' : 'border-transparent')}
+                style={{ background: info?.iconAccent ?? '#3b82f6' }}
+              />
               {PROMO_ACCENTS.map((c) => (
                 <button
                   key={c}
@@ -289,7 +337,7 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
                 />
               ))}
               <label className="relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-border" title="Custom color" style={{ background: 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' }}>
-                <input type="color" value={resolved.accent} onChange={(e) => setOwn({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom accent color" />
+                <input type="color" value={resolved.accent === AUTO_ACCENT ? info?.iconAccent ?? '#3b82f6' : resolved.accent} onChange={(e) => setOwn({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom accent color" />
               </label>
             </Row>
             {uses.shots > 0 && (
@@ -335,8 +383,27 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
                 onCommit={(v) => setOwn({ [k]: v })}
               />
             ))}
-            <p className="text-[11px] text-muted-foreground">Empty uses the text for all cards, or the template&apos;s own (shown faded). Line breaks in a headline are kept.</p>
+            <p className="text-[11px] text-muted-foreground">
+              Empty uses the text for all cards, or the template&apos;s own (shown faded). Line breaks in a headline are kept; put *stars* around the words to
+              accent.
+            </p>
           </Section>
+
+          {info?.facts && (() => {
+            const post = postCopy(template, info.facts, {
+              headline: resolved.headline || info.copy[template]?.headline || '',
+              tagline: resolved.tagline ?? info.copy[template]?.tagline ?? '',
+              notes: resolved.notes,
+            })
+            return (
+              <Section title="Post">
+                <p className="text-[11px] text-muted-foreground">Words to go with this card, from the same wording. Edit to taste before posting.</p>
+                <CopyBlock label="Caption" hint="Instagram · Threads · TikTok · LinkedIn" text={`${post.caption}\n\n${post.hashtags.join(' ')}`} />
+                <CopyBlock label="Short post" hint={`X · ${post.short.length > 280 ? 'over' : 'fits'} 280`} text={post.short} />
+                <CopyBlock label="Alt text" hint="for screen readers" text={post.alt} />
+              </Section>
+            )
+          })()}
 
           {uses.shots > 0 && (
             <Section

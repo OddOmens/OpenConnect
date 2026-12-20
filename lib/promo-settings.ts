@@ -9,6 +9,7 @@ type Marketing = UiPrefs['marketing']
 // `quotes`: picks up to three of the short 5★ reviews (Reviews); `review`: picks any one review (Review Highlight).
 export const PROMO_USES: Record<PromoTemplateId, { text: ('headline' | 'tagline' | 'cta' | 'notes')[]; shots: number; quotes: boolean; review: boolean; rating: boolean }> = {
   launch: { text: ['headline', 'tagline', 'cta'], shots: 3, quotes: false, review: false, rating: true },
+  hook: { text: ['headline', 'tagline', 'cta'], shots: 2, quotes: false, review: false, rating: true },
   update: { text: ['headline', 'notes', 'cta'], shots: 1, quotes: false, review: false, rating: false },
   screens: { text: ['headline', 'tagline', 'cta'], shots: 4, quotes: false, review: false, rating: false },
   loved: { text: ['headline', 'cta'], shots: 0, quotes: false, review: false, rating: false },
@@ -24,6 +25,7 @@ export const PROMO_USES: Record<PromoTemplateId, { text: ('headline' | 'tagline'
 export interface ResolvedPromo {
   style: NonNullable<PromoCardSettings['style']>
   accent: string
+  type: NonNullable<PromoCardSettings['type']>
   format: NonNullable<PromoCardSettings['format']>
   frameColor: string
   showBadge: boolean
@@ -50,6 +52,7 @@ export function resolvePromo(mk: Marketing, appId: string, t: PromoTemplateId, t
   return {
     style: set(own.style) ?? mk.style,
     accent: set(own.accent) ?? mk.accent,
+    type: set(own.type) ?? mk.type,
     format: set(own.format) ?? mk.format,
     frameColor: set(own.frameColor) ?? mk.frameColor,
     showBadge: own.showBadge ?? mk.showBadge,
@@ -99,6 +102,7 @@ export function promoUrl(appId: string, t: PromoTemplateId, r: ResolvedPromo, v?
     format: r.format,
     style: r.style,
     accent: r.accent.replace('#', ''),
+    type: r.type,
     badge: r.showBadge ? '1' : '0',
     rating: r.showRating ? '1' : '0',
     frame: r.frameColor.replace('#', ''),

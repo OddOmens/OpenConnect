@@ -125,6 +125,18 @@ export function featureList(description: string, max = 6): string[] {
   return sentences.map((l) => l.replace(/[.!]$/, '').trim()).filter((l) => l.length >= 12 && l.length <= 90).slice(0, max);
 }
 
+/**
+ * The Hook card's line: the description's first sentence, its last two words as the accent
+ * ("Your habits deserve better than a *simple checklist.*").
+ */
+export function hookLine(description: string): string {
+  const first = firstSentence(description, 90);
+  if (!first || first.endsWith('…')) return '';
+  const words = first.split(' ');
+  if (words.length < 4) return first;
+  return `${words.slice(0, -2).join(' ')} *${words.slice(-2).join(' ')}*`;
+}
+
 /** The first sentence of the description: a ready-made tagline. */
 export function firstSentence(text: string, max = 110): string {
   const first = plain(text).split(/\n/)[0]?.split(/(?<=[.!?])\s/)[0] ?? '';
@@ -208,22 +220,26 @@ export async function promoData(appId: string): Promise<PromoData | null> {
 /** Each template's own wording, used where a card's text is left empty. */
 export function defaultCopy(t: PromoTemplateId, data: PromoData) {
   const version = data.listing?.version;
+  // *Stars* mark the accent words (see Headline in share-render/promo.tsx).
   const headline = {
-    launch: `Meet ${data.name}`,
-    update: version ? `Version\n${version}\nIs Here!` : `${data.name} just got better`,
-    screens: `See ${data.name}\nIn Action`,
-    loved: data.countries > 1 ? `Loved In\n${data.countries} Countries` : `People Love\n${data.name}`,
-    reviews: `People Love\n${data.name}`,
+    launch: `Meet *${data.name}*`,
+    hook: hookLine(data.listing?.description ?? '') || `Meet *${data.name}*`,
+    update: version ? `Version\n*${version}*\nIs Here!` : `*${data.name}* just got better`,
+    screens: `See *${data.name}*\nIn Action`,
+    loved: data.countries > 1 ? `Loved In\n*${data.countries} Countries*` : `People Love\n*${data.name}*`,
+    reviews: `People Love\n*${data.name}*`,
     highlight: '',
-    download: `Get ${data.name}${data.listing?.price === 'Free' ? ' free' : ''}`,
-    feature: `Why\n${data.name}?`,
-    store: 'Now On The\nApp Store',
-    rated: data.rating != null && data.rating >= 4.5 && data.ratingCount > 0 ? 'Top Rated\nOn The App Store' : `People Love\n${data.name}`,
-    milestone: 'Thank You!',
+    download: `Get *${data.name}*${data.listing?.price === 'Free' ? ' free' : ''}`,
+    feature: `Why\n*${data.name}*?`,
+    store: 'Now On The\n*App Store*',
+    rated: data.rating != null && data.rating >= 4.5 && data.ratingCount > 0 ? '*Top Rated*\nOn The App Store' : `People Love\n*${data.name}*`,
+    milestone: 'Thank *You!*',
   }[t];
   const description = data.listing?.description ?? '';
   const tagline =
-    t === 'milestone'
+    t === 'hook'
+      ? ''
+      : t === 'milestone'
       ? `To everyone using ${data.name}${data.countries > 1 ? ` in ${data.countries} countries` : ''}.`
       : firstSentence(description);
   // Features lists the description's bullet points; What's New, the release notes.

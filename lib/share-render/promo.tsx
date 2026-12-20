@@ -3,10 +3,11 @@
 // stats cards these are made to sell the app, so they come in several styles and an accent
 // colour, and their wording can be overridden.
 
-import type { PromoFormatId, PromoStyleId, PromoTemplateId } from '@/lib/prefs';
+import type { PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId } from '@/lib/prefs';
 import { defaultCopy, defaultHighlight, featureList, noteBullets, type PromoData } from '@/lib/marketing';
 import { DottedWorld, Icon, STAR_PATH, STAR_COLOR, WORLD_H, WORLD_W, fmtCompact, fmtDay } from './kit';
 import { TERRITORIES, TERRITORY_BY_CODE } from '@/lib/territories';
+import { phoneShadow } from './backdrop';
 
 export const PROMO_SIZES: Record<PromoFormatId, { width: number; height: number }> = {
   '1x1': { width: 1080, height: 1080 },
@@ -19,6 +20,7 @@ export interface PromoOptions {
   template: PromoTemplateId;
   style: PromoStyleId;
   accent: string;
+  type: PromoTypeId;
   format: PromoFormatId;
   frameColor: string;  // iPhone frame
   showBadge: boolean;
@@ -36,6 +38,8 @@ export interface PromoOptions {
 export interface PromoImages {
   icon: string | null;
   screenshots: { src: string; ratio: number }[];
+  backdrop?: string | null; // Aura / Ink: the mesh of colour behind everything
+  grain?: string | null;    // film grain over the background
 }
 
 // --- Colour ----------------------------------------------------------------------------
@@ -68,14 +72,43 @@ interface Palette {
   badgeBg: string;
   badgeFg: string;
   frame: string;        // iPhone frame (metal) colour
+  highlight: string;    // *accent words* in headlines
+  marker?: string;      // …drawn on a block of this colour instead (Gradient, Bold)
+  grain: number;        // film grain opacity (0 = none)
+  serif: boolean;       // headline type
+  backdropSrc?: string | null; // pictures behind everything (PromoImages)
+  grainSrc?: string | null;
 }
 
-function palette(style: PromoStyleId, accent: string, frame: string): Palette {
-  return { ...colours(style, accent), frame };
+function palette(style: PromoStyleId, accent: string, frame: string, type: PromoTypeId = 'sans'): Palette {
+  const c = colours(style, accent);
+  const serif = type === 'serif';
+  const extra: Pick<Palette, 'highlight' | 'marker' | 'grain'> = (() => {
+    switch (style) {
+      case 'aura': return { highlight: mix(accent, '#000000', 0.12), grain: 0.05 };
+      case 'ink': return { highlight: mix(accent, '#ffffff', 0.3), grain: 0.07 };
+      case 'gradient': return serif ? { highlight: '#ffffff', grain: 0.06 } : { highlight: mix(accent, '#000000', 0.25), marker: '#ffffff', grain: 0.06 };
+      case 'bold': return serif ? { highlight: c.fg, grain: 0.05 } : { highlight: accent, marker: c.fg, grain: 0.05 };
+      case 'glow': return { highlight: mix(accent, '#ffffff', 0.3), grain: 0.06 };
+      case 'light': return { highlight: mix(accent, '#000000', 0.12), grain: 0 };
+      default: return { highlight: accent, grain: 0 };
+    }
+  })();
+  return { ...c, ...extra, frame, serif };
 }
 
-function colours(style: PromoStyleId, accent: string): Omit<Palette, 'frame'> {
+function colours(style: PromoStyleId, accent: string): Omit<Palette, 'frame' | 'highlight' | 'marker' | 'grain' | 'serif'> {
   switch (style) {
+    case 'aura': // soft mesh of the accent on warm white (the backdrop image)
+      return {
+        background: '#f6f5f4', fg: '#0b0b0f', muted: '#3f3f46', accent: mix(accent, '#000000', 0.12), onAccent: '#ffffff',
+        surface: 'rgba(255,255,255,0.62)', border: 'rgba(0,0,0,0.08)', badgeBg: '#0b0b0f', badgeFg: '#ffffff',
+      };
+    case 'ink': // near-black with the accent glowing up from below (the backdrop image)
+      return {
+        background: '#07070a', fg: '#fafafa', muted: 'rgba(250,250,250,0.66)', accent: mix(accent, '#ffffff', 0.3), onAccent: '#09090b',
+        surface: 'rgba(255,255,255,0.07)', border: 'rgba(255,255,255,0.12)', badgeBg: '#fafafa', badgeFg: '#09090b',
+      };
     case 'light':
       return {
         background: '#fafafa', image: `linear-gradient(180deg, #ffffff 0%, ${mix(accent, '#ffffff', 0.9)} 100%)`,
@@ -113,6 +146,14 @@ function colours(style: PromoStyleId, accent: string): Omit<Palette, 'frame'> {
 
 // --- Pieces ----------------------------------------------------------------------------
 
+/** Headline text without its *accent word* markers. */
+export const unmark = (text: string) => text.replace(/\*/g, '');
+
+/** "Meet *Afternoon*" → [["Meet ", false], ["Afternoon", true]]. An unclosed * runs to the end. */
+function marked(text: string): [string, boolean][] {
+  return text.split('*').map((part, i) => [part, i % 2 === 1] as [string, boolean]).filter(([t]) => t);
+}
+
 // Headline type is set tight (negative tracking): a character is about half an em wide.
 const HEAD_EM = 0.54;
 
@@ -120,11 +161,14 @@ const HEAD_EM = 0.54;
  * Headline size that shrinks for longer lines, and further until it fits `width`: each line typed
  * with a break stays on one line, and text without breaks wraps to at most `clamp` lines.
  */
-const headlineSize = (text: string, base: number, width: number, clamp: number) => {
+const headlineSize = (raw: string, base: number, width: number, clamp: number, long = false) => {
+  const text = unmark(raw);
   const lines = text.split('\n');
   const n = Math.max(...lines.map((l) => l.length));
-  const size = n > 48 ? base * 0.68 : n > 30 ? base * 0.8 : n > 18 ? base * 0.9 : base;
-  const longestWord = Math.max(...text.split(/\s+/).map((w) => w.length));
+  // `long`: a sentence meant to wrap (Hook) keeps its size and only shrinks to fit its lines.
+  const size = long ? base : n > 48 ? base * 0.68 : n > 30 ? base * 0.8 : n > 18 ? base * 0.9 : base;
+  // Short accent phrases never break (headlineUnits), so they count as one word.
+  const longestWord = Math.max(...headlineUnits(raw, Math.floor(width / (base * HEAD_EM))).map((u) => (u ? u.pieces.reduce((n, [t]) => n + t.length, 0) : 0)));
   const fits = (fs: number) =>
     longestWord * fs * HEAD_EM <= width &&
     (lines.length > 1 ? n * fs * HEAD_EM <= width : Math.ceil((n * fs * HEAD_EM * 1.08) / width) <= clamp);
@@ -145,8 +189,9 @@ function textLines(text: string, fontPx: number, widthPx: number, clamp: number)
 }
 
 /** Height of a headline block (see Headline). */
-const headlineHeight = (text: string, size: number, widthPx: number, clamp: number) => {
-  const fs = headlineSize(text, size, widthPx, clamp);
+const headlineHeight = (raw: string, size: number, widthPx: number, clamp: number, long = false) => {
+  const text = unmark(raw);
+  const fs = headlineSize(text, size, widthPx, clamp, long);
   // Headline type is set tight (negative tracking), so it runs narrower than body text.
   return textLines(text, fs * 0.82, widthPx, clamp) * fs * 1.05;
 };
@@ -200,12 +245,24 @@ function StarRow({ rating, size, gap = 6, empty }: { rating: number; size: numbe
   );
 }
 
-/** "Download on the App Store" button (or the custom call to action). */
+// The Apple mark, as on Apple's "Download on the App Store" badge.
+const APPLE_PATH =
+  'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701';
+
+function AppleMark({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24">
+      <path d={APPLE_PATH} fill={color} />
+    </svg>
+  );
+}
+
+/** "Download on the App Store" badge (or the custom call to action). */
 function Badge({ p, scale = 1, cta }: { p: Palette; scale?: number; cta?: string }) {
   const h = 96 * scale;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 18 * scale, height: h, padding: `0 ${36 * scale}px 0 ${30 * scale}px`, borderRadius: h * 0.26, background: p.badgeBg, color: p.badgeFg }}>
-      <Icon name="download" size={40 * scale} color={p.badgeFg} />
+    <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 16 * scale, height: h, padding: `0 ${36 * scale}px 0 ${28 * scale}px`, borderRadius: h * 0.24, background: p.badgeBg, color: p.badgeFg }}>
+      {cta ? <Icon name="download" size={40 * scale} color={p.badgeFg} /> : <AppleMark size={46 * scale} color={p.badgeFg} />}
       {cta ? (
         <div style={{ display: 'flex', fontSize: 36 * scale, fontWeight: 600, letterSpacing: -0.5 }}>{cta}</div>
       ) : (
@@ -259,7 +316,7 @@ const IPHONE = { rim: 0.009, bezel: 0.026, screenRadius: 0.135 };
 const shade = (hex: string, amount: number) => (amount >= 0 ? mix(hex, '#ffffff', amount) : mix(hex, '#000000', -amount));
 
 /** A screenshot in an iPhone: Dynamic Island, side buttons and a metal rim in the frame colour. */
-function Phone({ shot, width, p, rotate = 0, offsetY = 0 }: { shot: { src: string; ratio: number }; width: number; p: Palette; rotate?: number; offsetY?: number }) {
+function Phone({ shot, width, p, rotate = 0, offsetY = 0, shadow = false }: { shot: { src: string; ratio: number }; width: number; p: Palette; rotate?: number; offsetY?: number; shadow?: boolean }) {
   const rim = IPHONE.rim * width;
   const bezel = IPHONE.bezel * width;
   const screenW = width - 2 * (rim + bezel);
@@ -268,11 +325,17 @@ function Phone({ shot, width, p, rotate = 0, offsetY = 0 }: { shot: { src: strin
   const body = p.frame;
   const metal = `linear-gradient(135deg, ${shade(body, 0.35)} 0%, ${body} 18%, ${shade(body, -0.25)} 50%, ${body} 82%, ${shade(body, 0.3)} 100%)`;
   const height = screenH + 2 * (rim + bezel);
+  const shadowSrc = shadow ? phoneShadow(height / width) : null;
   const button = (side: 'left' | 'right', top: number, h: number) => (
     <div style={{ display: 'flex', position: 'absolute', [side]: -rim * 0.9, top: top * height, height: h * height, width: rim * 1.2, borderRadius: rim, backgroundImage: metal }} />
   );
   return (
-    <div style={{ display: 'flex', flexShrink: 0, marginTop: offsetY, ...(rotate ? { transform: `rotate(${rotate}deg)` } : {}) }}>
+    <div style={{ display: 'flex', position: 'relative', flexShrink: 0, marginTop: offsetY, ...(rotate ? { transform: `rotate(${rotate}deg)` } : {}) }}>
+      {shadowSrc && (
+        // Painted first, so it's under the phone: the blurred shape, a little lower than the phone.
+        // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+        <img src={shadowSrc} width={width * 1.8} height={height + width * 0.8} style={{ position: 'absolute', left: -width * 0.4, top: -width * 0.33, width: width * 1.8, height: height + width * 0.8, opacity: 0.45 }} />
+      )}
       <div style={{ display: 'flex', position: 'relative', width, padding: rim, backgroundImage: metal, borderRadius: screenR + bezel + rim }}>
         {button('left', 0.17, 0.035)}
         {button('left', 0.235, 0.065)}
@@ -309,21 +372,33 @@ function PhoneFan({ shots, width, p }: { shots: PromoImages['screenshots']; widt
         </div>
       )}
       <div style={{ display: 'flex', position: 'absolute', left: pick.length === 3 ? tuck : total - width, top: 0 }}>
-        <Phone shot={pick[0]} width={width} p={p} />
+        <Phone shot={pick[0]} width={width} p={p} shadow />
       </div>
     </div>
   );
 }
 
-function Canvas({ format, p, pad, children, row = false }: { format: PromoFormatId; p: Palette; pad: number; children: React.ReactNode; row?: boolean }) {
+/**
+ * The card: background colour or gradient, the style's backdrop picture and film grain (painted
+ * first: satori has no z-index), then the content.
+ */
+function Canvas({ format, p, pad, children, row = false }: { format: PromoFormatId; p: Palette; pad: number | string; children: React.ReactNode; row?: boolean }) {
   const { width, height } = PROMO_SIZES[format];
   return (
     <div
       style={{
         display: 'flex', flexDirection: row ? 'row' : 'column', width, height, padding: pad, overflow: 'hidden',
-        backgroundColor: p.background, ...(p.image ? { backgroundImage: p.image } : {}), color: p.fg, fontFamily: 'Inter', position: 'relative',
+        backgroundColor: p.background, ...(p.image && !p.backdropSrc ? { backgroundImage: p.image } : {}), color: p.fg, fontFamily: 'Inter', position: 'relative',
       }}
     >
+      {p.backdropSrc && (
+        // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+        <img src={p.backdropSrc} width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, width, height }} />
+      )}
+      {p.grainSrc && p.grain > 0 && (
+        // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+        <img src={p.grainSrc} width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, width, height, opacity: p.grain }} />
+      )}
       {children}
     </div>
   );
@@ -343,11 +418,78 @@ function AppLine({ data, icon, p, size = 72 }: { data: PromoData; icon: string |
 }
 
 /** `width` is the room it has: it shrinks to fit rather than being cut short. */
-function Headline({ text, size, width, p, align = 'left', lines = 3 }: { text: string; size: number; width: number; p: Palette; align?: 'left' | 'center'; lines?: number }) {
-  const fs = headlineSize(text, size, width, lines);
+type Piece = [string, boolean]; // text, accent
+
+/**
+ * A headline as wrap units: each is one word, or a short accent phrase kept whole so its marker
+ * is one block, with any punctuation that touches it. null marks a typed line break.
+ */
+function headlineUnits(text: string, maxChars = 22): ({ pieces: Piece[]; space: boolean } | null)[] {
+  const units: ({ pieces: Piece[]; space: boolean } | null)[] = [];
+  let cur: Piece[] = [];
+  const flush = (space: boolean) => {
+    if (cur.length) units.push({ pieces: cur, space });
+    cur = [];
+  };
+  const add = (t: string, accent: boolean) => {
+    const last = cur[cur.length - 1];
+    if (last && last[1] === accent) last[0] += t;
+    else cur.push([t, accent]);
+  };
+  for (const [part, accent] of marked(text)) {
+    const keep = accent && part.trim().length <= Math.min(22, maxChars); // short accent phrases never break inside
+    for (const ch of part) {
+      if (ch === '\n') {
+        flush(false);
+        units.push(null);
+      } else if (ch === ' ' && !keep) {
+        flush(true);
+      } else {
+        add(ch, accent);
+      }
+    }
+  }
+  flush(false);
+  return units;
+}
+
+/**
+ * The card's big line. *Words in stars* are the accent: in the highlight colour (Sans), on a
+ * marker block (Sans on Gradient and Bold), or in italic (Serif). Laid out as wrapping words
+ * (satori has no inline runs of mixed style); `lines` is kept by headlineSize shrinking the type.
+ */
+function Headline({ text, size, width, p, align = 'left', lines = 3, color, long = false }: { text: string; size: number; width: number; p: Palette; align?: 'left' | 'center'; lines?: number; color?: string; long?: boolean }) {
+  const base = headlineSize(text, size, width, lines, long);
+  // The serif is narrower and lighter, so it's set larger to carry the same weight.
+  const fs = p.serif ? Math.round(base * 1.14) : base;
+  const lh = p.serif ? 1.02 : 1.06;
+  const space = fs * (p.serif ? 0.24 : 0.22);
+  const pad = Math.round(fs * 0.1);
+  const piece = ([t, accent]: Piece, i: number) =>
+    !accent ? (
+      <span key={i} style={{ whiteSpace: 'pre' }}>{t}</span>
+    ) : p.serif ? (
+      <span key={i} style={{ whiteSpace: 'pre', fontStyle: 'italic', color: p.highlight }}>{t}</span>
+    ) : p.marker ? (
+      <span key={i} style={{ whiteSpace: 'pre', color: p.highlight, backgroundColor: p.marker, padding: `0 ${pad}px`, margin: `0 ${pad * 0.4}px`, borderRadius: Math.round(fs * 0.14) }}>{t}</span>
+    ) : (
+      <span key={i} style={{ whiteSpace: 'pre', color: p.highlight }}>{t}</span>
+    );
   return (
-    <div style={{ display: 'block', flexShrink: 0, fontSize: fs, fontWeight: 800, letterSpacing: -fs * 0.035, lineHeight: 1.05, color: p.fg, textAlign: align, lineClamp: lines, whiteSpace: 'pre-line' }}>
-      {text}
+    <div
+      style={{
+        display: 'flex', flexWrap: 'wrap', flexShrink: 0, width, justifyContent: align === 'center' ? 'center' : 'flex-start', alignItems: 'baseline',
+        fontSize: fs, lineHeight: lh, color: color ?? p.fg,
+        ...(p.serif ? { fontFamily: 'Serif', fontWeight: 400, letterSpacing: -fs * 0.015 } : { fontWeight: 800, letterSpacing: -fs * 0.035 }),
+      }}
+    >
+      {headlineUnits(text, Math.floor(width / (base * HEAD_EM))).map((u, i) =>
+        u === null ? (
+          <div key={i} style={{ display: 'flex', flexBasis: '100%', height: 0 }} />
+        ) : (
+          <div key={i} style={{ display: 'flex', marginRight: u.space ? space : 0 }}>{u.pieces.map(piece)}</div>
+        ),
+      )}
     </div>
   );
 }
@@ -373,6 +515,70 @@ function StatChips({ data, p, o, size, center = false }: { data: PromoData; p: P
   if (data.listing?.price) chips.push(<Chip key="p" p={p} size={size}>{data.listing.price}</Chip>);
   if (!chips.length) return null;
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: size * 0.5, justifyContent: center ? 'center' : 'flex-start' }}>{chips}</div>;
+}
+
+/** One branch of a laurel, standing up and bowing outwards; `mirror` for the right-hand one. */
+function LaurelBranch({ height, color, mirror = false }: { height: number; color: string; mirror?: boolean }) {
+  const P = [[34, 98], [-2, 56], [22, 3]];
+  const at = (t: number) => [0, 1].map((k) => (1 - t) ** 2 * P[0][k] + 2 * (1 - t) * t * P[1][k] + t * t * P[2][k]);
+  const tan = (t: number) => [0, 1].map((k) => 2 * (1 - t) * (P[1][k] - P[0][k]) + 2 * t * (P[2][k] - P[1][k]));
+  const angle = (t: number) => {
+    const [dx, dy] = tan(t);
+    return (Math.atan2(dx, -dy) * 180) / Math.PI;
+  };
+  const leaf = (len: number, w: number) => `M0,0 C${w},${-len * 0.25} ${w * 0.9},${-len * 0.8} 0,${-len} C${-w * 0.9},${-len * 0.8} ${-w},${-len * 0.25} 0,0 Z`;
+  const leaves: string[] = [];
+  const N = 6;
+  for (let i = 0; i < N; i++) {
+    const t = 0.04 + (i / (N - 1)) * 0.8;
+    const [x, y] = at(t);
+    const len = 26 - i * 1.6;
+    leaves.push(`<path d="${leaf(len, len * 0.3)}" transform="translate(${x} ${y}) rotate(${angle(t) - 48})"/>`);
+    leaves.push(`<path d="${leaf(len * 0.8, len * 0.27)}" transform="translate(${x} ${y}) rotate(${angle(t) + 40})"/>`);
+  }
+  const [tx, ty] = at(0.9);
+  leaves.push(`<path d="${leaf(20, 6)}" transform="translate(${tx} ${ty}) rotate(${angle(0.9)})"/>`);
+  const w = Math.round(height * (62 / 114));
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -10 62 114" width="${w}" height="${height}">` +
+    `<g fill="${color}"${mirror ? ' transform="translate(34 0) scale(-1 1)"' : ''}>` +
+    `<path d="M${P[0].join(',')} Q${P[1].join(',')} ${P[2].join(',')}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>${leaves.join('')}</g></svg>`;
+  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+  return <img src={`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`} width={w} height={height} />;
+}
+
+/** True when the app has any number Proof would show. */
+const hasProof = (data: PromoData, o: PromoOptions) =>
+  (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) || !!downloadsLabel(data.downloads) || data.countries > 1;
+
+/**
+ * Social proof between two laurel branches, as on award-winning App Store pages: the rating,
+ * downloads and countries, whichever the app has.
+ */
+function Proof({ data, o, p, size, center = false, max = 3 }: { data: PromoData; o: PromoOptions; p: Palette; size: number; center?: boolean; max?: number }) {
+  const items: { top: string; bottom: React.ReactNode }[] = [];
+  if (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) {
+    items.push({ top: data.rating.toFixed(1), bottom: <StarRow rating={data.rating} size={Math.round(size * 0.36)} gap={Math.max(1, Math.round(size * 0.04))} empty={p.border} /> });
+  }
+  const dl = downloadsLabel(data.downloads);
+  if (dl) items.push({ top: dl, bottom: 'downloads' });
+  if (data.countries > 1) items.push({ top: String(data.countries), bottom: 'countries' });
+  if (!items.length) return null;
+  const laurel = Math.round(size * 1.75);
+  return (
+    <div style={{ display: 'flex', flexShrink: 0, gap: size * 0.55, justifyContent: center ? 'center' : 'flex-start' }}>
+      {items.slice(0, max).map((it, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: size * 0.08 }}>
+          <LaurelBranch height={laurel} color={p.fg} />
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: size * 0.06, color: p.fg }}>
+            <div style={{ display: 'flex', fontSize: size, fontWeight: 800, letterSpacing: -size * 0.03, lineHeight: 1 }}>{it.top}</div>
+            <div style={{ display: 'flex', fontSize: size * 0.36, fontWeight: 600, color: p.muted, letterSpacing: size * 0.01, textTransform: 'uppercase' }}>{it.bottom}</div>
+          </div>
+          <LaurelBranch height={laurel} color={p.fg} mirror />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // --- Templates -------------------------------------------------------------------------
@@ -409,22 +615,118 @@ function Launch({ data, images, o, p }: Props) {
   const tall = format === '9x16';
   const square = format === '1x1';
   const pad = tall ? 88 : 72;
+  // Laurels with the app's numbers when it has some worth showing, else "New on the App Store".
+  const proof = hasProof(data, o) ? <Proof data={data} o={o} p={p} size={square ? 30 : tall ? 44 : 36} center /> : null;
   return (
-    <Canvas format={format} p={p} pad={pad}>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: square ? 22 : 30, paddingTop: tall && shots.length ? 40 : 0, ...(shots.length ? {} : { flex: 1, justifyContent: 'center' }) }}>
-        <Eyebrow p={p} size={square ? 22 : tall ? 30 : 24} center>{eyebrow}</Eyebrow>
-        <AppIcon src={images.icon} size={square ? 130 : tall ? 250 : 170} p={p} />
-        <Headline text={headline} size={square ? 92 : tall ? 136 : 108} width={PROMO_SIZES[format].width - pad * 2} p={p} align="center" lines={2} />
-        <Tagline text={tagline(data, o)} size={square ? 30 : tall ? 40 : 34} p={p} align="center" lines={tall ? 3 : 2} />
-        {o.showBadge && <Badge p={p} cta={o.cta} scale={square ? 0.85 : tall ? 1.15 : 1} />}
-        {!shots.length && <StatChips data={data} p={p} o={o} size={tall ? 34 : 28} center />}
+    <Canvas format={format} p={p} pad={tall ? `200px ${pad}px ${pad}px` : pad}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: square ? 20 : tall ? 34 : 26, ...(shots.length ? {} : { flex: 1, justifyContent: 'center' }) }}>
+        <AppIcon src={images.icon} size={square ? 120 : tall ? 220 : 150} p={p} />
+        <Headline text={headline} size={square ? 96 : tall ? 140 : 116} width={PROMO_SIZES[format].width - pad * 2} p={p} align="center" lines={2} />
+        <Tagline text={tagline(data, o)} size={square ? 30 : tall ? 42 : 36} p={p} align="center" lines={2} />
+        {proof ?? <Eyebrow p={p} size={square ? 22 : tall ? 30 : 24} center>{eyebrow}</Eyebrow>}
+        {o.showBadge && <Badge p={p} cta={o.cta} scale={square ? 0.8 : tall ? 1.1 : 0.95} />}
       </div>
-      {/* Phones peek up from the bottom edge. */}
+      {/* Phones rise from the bottom edge. */}
       {shots.length > 0 && (
-        <div style={{ display: 'flex', flex: 1, justifyContent: 'center', alignItems: 'flex-start', marginTop: square ? 40 : 60, marginBottom: -pad - 400 }}>
-          <PhoneFan shots={shots} width={square ? 330 : tall ? 540 : 400} p={p} />
+        <div style={{ display: 'flex', flex: 1, justifyContent: 'center', alignItems: 'flex-start', marginTop: square ? 36 : 56, marginBottom: -pad - 600 }}>
+          <PhoneFan shots={shots} width={square ? 360 : tall ? 600 : 470} p={p} />
         </div>
       )}
+    </Canvas>
+  );
+}
+
+/**
+ * Two phones, tilted and overlapping, running off the bottom of the card: the front one (first
+ * screenshot) on the right, the second behind it on the left. `left`/`top` place the front phone.
+ */
+function PhonePair({ shots, width, p, left, top, canvasW, backRight = false }: { shots: PromoImages['screenshots']; width: number; p: Palette; left: number; top: number; canvasW: number; backRight?: boolean }) {
+  const [front, back] = shots;
+  if (!front) return null;
+  const backW = Math.round(width * 0.88);
+  return (
+    <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: canvasW, height: top + width * 2.4 }}>
+      {back && (
+        <div style={{ display: 'flex', position: 'absolute', left: backRight ? left + width * 0.62 : left - backW * 0.78, top: top + width * (backRight ? -0.12 : 0.2) }}>
+          <Phone shot={back} width={backW} p={p} rotate={backRight ? 10 : -9} shadow />
+        </div>
+      )}
+      <div style={{ display: 'flex', position: 'absolute', left: back && !backRight ? left : left - width * 0.15, top }}>
+        <Phone shot={front} width={width} p={p} rotate={back ? (backRight ? -4 : 7) : 5} shadow />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A scroll-stopping line of text (the description's first sentence until one is typed) with the
+ * app's phones tilting up from the bottom. Made for organic posts: the words do the work.
+ */
+function Hook({ data, images, o, p }: Props) {
+  const { format } = o;
+  const { width: W, height: H } = PROMO_SIZES[format];
+  const landscape = format === '16x9';
+  const tall = format === '9x16';
+  const square = format === '1x1';
+  const headline = headlineOf(data, o);
+  const sub = o.tagline ?? '';
+  const shots = images.screenshots.slice(0, 2);
+  const pad = landscape ? 96 : square ? 72 : 84;
+  // 9:16: clear of the bars Stories, Reels and TikTok draw over the top of the picture.
+  const top = tall ? 210 : pad;
+  const side = landscape || square;
+  const colW = side ? (landscape ? 900 : 540) : W - pad * 2;
+  const headSize = landscape ? 120 : square ? 96 : tall ? 140 : 132;
+  const subSize = square ? 30 : tall ? 40 : 34;
+  const proofSize = square ? 44 : 54;
+  const lineSize = square ? 60 : tall ? 84 : 72;
+  const gap = square ? 30 : tall ? 48 : 40;
+
+  const header = (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, width: side ? colW : W - pad * 2 }}>
+      <AppLine data={data} icon={images.icon} p={p} size={lineSize} />
+      {o.showBadge && !side && <Badge p={p} cta={o.cta} scale={tall ? 0.85 : 0.72} />}
+    </div>
+  );
+  // Portrait text tall enough to meet the phones: two laurels, so the front phone misses the third.
+  const crowded = !side && top + lineSize + gap * 2 + headlineHeight(headline, headSize, colW, 4, true) + headSize * 0.9 + proofSize * 2.3 > H * (tall ? 0.64 : 0.6);
+  const proof = <Proof data={data} o={o} p={p} size={proofSize} max={(side && !landscape) || crowded ? 2 : 3} />;
+  const text = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: colW, gap }}>
+      <Headline text={headline} size={headSize} width={colW} p={p} lines={side ? 5 : 4} long />
+      {sub && <Tagline text={sub} size={subSize} p={p} lines={2} />}
+      {proof}
+      {side && o.showBadge && <div style={{ display: 'flex' }}><Badge p={p} cta={o.cta} scale={square ? 0.8 : 0.95} /></div>}
+    </div>
+  );
+
+  if (side) {
+    // Beside the text: the front phone just right of it, the second behind it further right.
+    const phoneW = landscape ? 480 : 400;
+    return (
+      <Canvas format={format} p={p} pad={pad}>
+        {shots.length > 0 && <PhonePair shots={shots} width={phoneW} p={p} left={pad + colW + (landscape ? 120 : 40)} top={landscape ? 170 : 250} canvasW={W} backRight />}
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+          {header}
+          {text}
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      </Canvas>
+    );
+  }
+  // Portrait: the text on top, the phones below it.
+  const textH =
+    // Heavy type at this size wraps sooner than the estimate: count it a line taller to be safe.
+    lineSize + gap + headlineHeight(headline, headSize, colW, 4, true) + headSize * 0.9 + gap +
+    (sub ? textLines(sub, subSize, colW, 2) * subSize * 1.35 + gap : 0) + proofSize * 2.3;
+  const phoneW = tall ? 620 : 520;
+  // Right under the text, but never so high the phones crowd it or so low they're mostly cut off.
+  const phonesTop = Math.min(Math.max(top + textH + (tall ? 40 : 20), H * 0.4), H * (tall ? 0.64 : 0.6));
+  return (
+    <Canvas format={format} p={p} pad={`${top}px ${pad}px ${pad}px`}>
+      {shots.length > 0 && <PhonePair shots={shots} width={phoneW} p={p} left={W - phoneW - (tall ? 40 : 30)} top={phonesTop} canvasW={W} />}
+      {header}
+      <div style={{ display: 'flex', marginTop: gap }}>{text}</div>
     </Canvas>
   );
 }
@@ -860,7 +1162,7 @@ function Download({ data, images, o, p }: Props) {
           <Headline text={headline} size={square ? 90 : landscape ? 100 : tall ? 124 : 110} width={landscape ? 1400 : 920} p={p} align="center" lines={2} />
           <Tagline text={tagline(data, o)} size={square ? 28 : 34} p={p} align="center" lines={2} />
         </div>
-        <StatChips data={data} p={p} o={o} size={square ? 24 : 28} center />
+        {hasProof(data, o) ? <Proof data={data} o={o} p={p} size={square ? 40 : 48} center /> : <StatChips data={data} p={p} o={o} size={square ? 24 : 28} center />}
         {o.showBadge && <Badge p={p} cta={o.cta} scale={square ? 1 : 1.2} />}
       </div>
       {url && <div style={{ display: 'flex', justifyContent: 'center', fontSize: square ? 22 : 26, color: p.muted }}>{url}</div>}
@@ -1209,6 +1511,7 @@ function Milestone({ data, images, o, p }: Props) {
 
 const TEMPLATES: Record<PromoTemplateId, (props: Props) => React.ReactElement> = {
   launch: Launch,
+  hook: Hook,
   update: Update,
   screens: Screens,
   loved: Loved,
@@ -1223,5 +1526,6 @@ const TEMPLATES: Record<PromoTemplateId, (props: Props) => React.ReactElement> =
 
 export function PromoCard({ data, images, o }: { data: PromoData; images: PromoImages; o: PromoOptions }) {
   const T = TEMPLATES[o.template];
-  return <T data={data} images={images} o={o} p={palette(o.style, o.accent, o.frameColor)} />;
+  const p = { ...palette(o.style, o.accent, o.frameColor, o.type), backdropSrc: images.backdrop, grainSrc: images.grain };
+  return <T data={data} images={images} o={o} p={p} />;
 }

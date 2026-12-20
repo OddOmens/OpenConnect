@@ -8,7 +8,7 @@ import { PromoCardEditor } from './promo-card-editor'
 import { hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
 import {
   AlertTriangle, Award, ChevronDown, Download, Globe, Heart, Images, LayoutDashboard, ListChecks, Loader2, Map as MapIcon, Maximize2, MessageSquareQuote, PartyPopper,
-  Quote, RefreshCw, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy,
+  Megaphone, Quote, RefreshCw, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState, Segmented, Toggle } from '@/components/dashboard/section'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  CARD_SIZES, CardSizeId, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_STYLES, PROMO_TEMPLATES, PromoFormatId, PromoStyleId, PromoTemplateId,
+  AUTO_ACCENT, CARD_SIZES, CardSizeId, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId,
   SHARE_HEROES, SHARE_STATS, SHARE_TEMPLATES, ShareHeroId, ShareStatId, ShareTemplateId, UiPrefs, monthRangeLabel,
 } from '@/lib/prefs'
 import type { App } from '@/components/dashboard/app-selector'
@@ -56,6 +56,7 @@ const TEMPLATE_NOTES: Record<ShareTemplateId, string> = {
 
 const PROMO_ICONS: Record<PromoTemplateId, React.ElementType> = {
   launch: Rocket,
+  hook: Megaphone,
   update: Sparkles,
   screens: Images,
   loved: Heart,
@@ -69,7 +70,9 @@ const PROMO_ICONS: Record<PromoTemplateId, React.ElementType> = {
 }
 
 // What each style looks like, for its picker button.
-const STYLE_SWATCH: Record<PromoStyleId, (accent: string) => string> = {
+export const STYLE_SWATCH: Record<PromoStyleId, (accent: string) => string> = {
+  aura: (a) => `radial-gradient(circle at 20% 15%, ${a}88, transparent 60%), radial-gradient(circle at 60% 100%, ${a}, #f6f5f4 75%)`,
+  ink: (a) => `radial-gradient(circle at 50% 110%, ${a}, #07070a 70%)`,
   studio: () => '#09090b',
   light: (a) => `linear-gradient(180deg, #ffffff, ${a}22)`,
   gradient: (a) => `linear-gradient(155deg, #000000aa, ${a})`,
@@ -349,6 +352,9 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
       live = false
     }
   }, [promo, promoAppId, haveScreens])
+  // 'auto' is the app icon's colour: the server works it out; the swatches show the same one.
+  const iconAccent = screens?.iconAccent ?? '#3b82f6'
+  const shownAccent = mk.accent === AUTO_ACCENT ? iconAccent : mk.accent
   const pickedShots = (promoAppId && mk.shots[promoAppId]) || []
   const available = new Set(screens?.screens.map((x) => x.id) ?? [])
   const shownShots = (pickedShots.length ? pickedShots : screens?.defaults ?? []).filter((id) => !screens || available.has(id))
@@ -543,7 +549,7 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
                         mk.style === s ? 'border-foreground/40 bg-accent text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
                       )}
                     >
-                      <span className="h-4 w-4 rounded border border-border" style={{ background: STYLE_SWATCH[s](mk.accent) }} />
+                      <span className="h-4 w-4 rounded border border-border" style={{ background: STYLE_SWATCH[s](shownAccent) }} />
                       {PROMO_STYLES[s]}
                     </button>
                   ))}
@@ -552,6 +558,19 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
               <div className={groupCls}>
                 <span className={labelCls}>Accent</span>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => updateMk({ accent: AUTO_ACCENT })}
+                    title="Match the app icon"
+                    aria-label="Accent: match the app icon"
+                    aria-pressed={mk.accent === AUTO_ACCENT}
+                    className={cn(
+                      'flex h-6 items-center gap-1.5 rounded-full border px-1 pr-2 text-[11px] font-medium transition-colors',
+                      mk.accent === AUTO_ACCENT ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    <span className="h-4 w-4 rounded-full" style={{ background: iconAccent }} />
+                    Icon
+                  </button>
                   {PROMO_ACCENTS.map((c) => (
                     <button
                       key={c}
@@ -562,9 +581,17 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
                     />
                   ))}
                   <label className="relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-border" title="Custom color" style={{ background: 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' }}>
-                    <input type="color" value={mk.accent} onChange={(e) => updateMk({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom accent color" />
+                    <input type="color" value={shownAccent} onChange={(e) => updateMk({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom accent color" />
                   </label>
                 </div>
+              </div>
+              <div className={groupCls}>
+                <span className={labelCls}>Type</span>
+                <Segmented
+                  value={mk.type}
+                  options={(Object.keys(PROMO_TYPES) as PromoTypeId[]).map((t) => ({ value: t, label: PROMO_TYPES[t] }))}
+                  onChange={(t) => updateMk({ type: t as PromoTypeId })}
+                />
               </div>
               <div className={groupCls}>
                 <span className={labelCls}>iPhone</span>

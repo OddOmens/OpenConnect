@@ -212,6 +212,7 @@ export type ShareHeroId = keyof typeof SHARE_HEROES
 // Marketing: promo cards for one app, built from its App Store listing.
 export const PROMO_TEMPLATES = {
   launch: 'Launch',
+  hook: 'Hook',
   update: "What's New",
   screens: 'Screenshots',
   feature: 'Features',
@@ -226,12 +227,21 @@ export const PROMO_TEMPLATES = {
 export type PromoTemplateId = keyof typeof PROMO_TEMPLATES
 
 export const PROMO_STYLES = {
-  studio: 'Studio',
-  light: 'Light',
+  aura: 'Aura',
+  ink: 'Ink',
   gradient: 'Gradient',
   bold: 'Bold',
   glow: 'Glow',
+  light: 'Light',
+  studio: 'Studio',
 } as const
+
+// Headline type: Inter Heavy, or an editorial serif whose accent words are set in italic.
+export const PROMO_TYPES = {
+  sans: 'Sans',
+  serif: 'Serif',
+} as const
+export type PromoTypeId = keyof typeof PROMO_TYPES
 export type PromoStyleId = keyof typeof PROMO_STYLES
 
 export const PROMO_FORMATS = {
@@ -245,7 +255,8 @@ export type PromoFormatId = keyof typeof PROMO_FORMATS
 /** One promo card's own settings for one app; anything unset follows the toolbar (all cards). */
 export interface PromoCardSettings {
   style?: PromoStyleId
-  accent?: string
+  accent?: string              // #rrggbb, or 'auto' (the app icon's colour)
+  type?: PromoTypeId
   format?: PromoFormatId
   frameColor?: string
   showBadge?: boolean
@@ -276,6 +287,8 @@ export const PROMO_FRAMES = {
 export const CARD_SIZES = { s: 'S', m: 'M', l: 'L' } as const
 export type CardSizeId = keyof typeof CARD_SIZES
 
+// 'auto' takes the colour from the app's icon.
+export const AUTO_ACCENT = 'auto'
 export const PROMO_ACCENTS = ['#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#06b6d4'] as const
 
 // What an API token can open (Settings → Security → API tokens). Never the dashboard or settings.
@@ -328,7 +341,8 @@ export interface UiPrefs {
     mode: 'stats' | 'promo'
     app: string                  // apple_id of the app the promo cards are about ('' = the top app)
     style: PromoStyleId
-    accent: string               // #rrggbb
+    accent: string               // #rrggbb, or 'auto' (each app's icon colour)
+    type: PromoTypeId
     format: PromoFormatId
     showBadge: boolean           // "Download on the App Store" button
     showRating: boolean
@@ -379,8 +393,9 @@ export const DEFAULT_PREFS: UiPrefs = {
   marketing: {
     mode: 'stats',
     app: '',
-    style: 'gradient',
-    accent: PROMO_ACCENTS[0],
+    style: 'aura',
+    accent: AUTO_ACCENT,
+    type: 'sans',
     format: '4x5',
     showBadge: true,
     showRating: true,
@@ -418,7 +433,8 @@ export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs 
   if (!SHARE_TEMPLATES[p.share.template]) p.share.template = DEFAULT_PREFS.share.template
   if (!PROMO_STYLES[p.marketing.style]) p.marketing.style = DEFAULT_PREFS.marketing.style
   if (!PROMO_FORMATS[p.marketing.format]) p.marketing.format = DEFAULT_PREFS.marketing.format
-  if (!/^#[0-9a-f]{6}$/i.test(p.marketing.accent)) p.marketing.accent = DEFAULT_PREFS.marketing.accent
+  if (!PROMO_TYPES[p.marketing.type]) p.marketing.type = DEFAULT_PREFS.marketing.type
+  if (p.marketing.accent !== AUTO_ACCENT && !/^#[0-9a-f]{6}$/i.test(p.marketing.accent)) p.marketing.accent = DEFAULT_PREFS.marketing.accent
   if (!/^#[0-9a-f]{6}$/i.test(p.marketing.frameColor)) p.marketing.frameColor = DEFAULT_PREFS.marketing.frameColor
   if (!CARD_SIZES[p.marketing.cardSize]) p.marketing.cardSize = DEFAULT_PREFS.marketing.cardSize
   // Loved By used to quote reviews: its picks move to the Reviews card, and it's the map alone now.

@@ -23,15 +23,17 @@ export const THEMES = {
 } as const;
 export type Theme = (typeof THEMES)[keyof typeof THEMES];
 
-let fonts: { name: string; data: Buffer; weight: 400 | 600 | 800; style: 'normal' }[] | null = null;
+type CardFont = { name: string; data: Buffer; weight: 400 | 600 | 800; style: 'normal' | 'italic' };
+let fonts: CardFont[] | null = null;
 export function loadFonts() {
   if (!fonts) {
-    fonts = ([400, 600, 800] as const).map((weight) => ({
-      name: 'Inter',
-      data: fs.readFileSync(path.join(process.cwd(), 'public', 'fonts', `inter-${weight}.woff`)),
-      weight,
-      style: 'normal' as const,
-    }));
+    const file = (name: string) => fs.readFileSync(path.join(process.cwd(), 'public', 'fonts', name));
+    fonts = [
+      ...([400, 600, 800] as const).map((weight) => ({ name: 'Inter', data: file(`inter-${weight}.woff`), weight, style: 'normal' as const })),
+      // Editorial headlines on promo cards (the "Serif" type option); the italic sets accent words.
+      { name: 'Serif', data: file('instrument-serif-400.woff'), weight: 400, style: 'normal' },
+      { name: 'Serif', data: file('instrument-serif-400-italic.woff'), weight: 400, style: 'italic' },
+    ];
   }
   return fonts;
 }

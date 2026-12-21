@@ -1,7 +1,7 @@
 // A promo card's settings: its own (from its popup) over the toolbar's, which apply to every card.
 // Shared by the Marketing page; the render route reads the same names from the card's URL.
 
-import type { MilestoneId } from './milestones'
+import type { BadgeId, MilestoneId } from './milestones'
 import { PROMO_NUMBERS, type CardSizeId, type PromoCardSettings, type PromoNumberId, type ReviewCount, type PromoTemplateId, type UiPrefs } from './prefs'
 
 type Marketing = UiPrefs['marketing']
@@ -49,6 +49,7 @@ export interface ResolvedPromo {
   figure?: string
   figureLabel?: string
   milestone?: MilestoneId
+  badges?: BadgeId[]
   shots: string[]
   quotes?: number[]
   reviewCount: ReviewCount
@@ -82,7 +83,8 @@ export function resolvePromo(mk: Marketing, appId: string, t: PromoTemplateId, t
     eyebrow: set(own.eyebrow),
     figure: set(own.figure),
     figureLabel: set(own.figureLabel),
-    milestone: t === 'milestone' ? set(own.milestone) : undefined,
+    milestone: t === 'milestone' || t === 'number' || t === 'rated' ? set(own.milestone) : undefined,
+    badges: own.badges?.length ? own.badges : undefined,
     shots: own.shots?.length ? own.shots : toolbarShots,
     quotes: t === 'reviews' && own.quotes?.length ? own.quotes : undefined,
     reviewCount: own.reviewCount ?? 3,
@@ -118,7 +120,21 @@ export function statsUrl(appId: string, share: UiPrefs['share'], pick: number, v
     stats: share.stats.join(','),
     list: share.showList ? '1' : '0',
     pick: String(pick),
+    kind: 'stats', // Milestone is a promo template too
   })
+  // Each template's own settings, only on its cards (so the others keep their cache).
+  if (share.template === 'milestone') {
+    const m = share.milestone
+    q.set('ms', m.celebrate)
+    q.set('tiles', m.tiles.join(','))
+    if (m.eyebrow) q.set('eb', m.eyebrow)
+    if (m.label) q.set('lbl', m.label)
+  }
+  if (share.template === 'rating') {
+    q.set('panel', share.ratingPanel)
+    q.set('sf', share.ratingStorefronts ? '1' : '0')
+  }
+  if (share.template === 'review') q.set('rc', share.reviewCountry ? '1' : '0')
   if (v) q.set('v', v)
   return `/api/marketing?${q}`
 }
@@ -146,6 +162,7 @@ export function promoUrl(appId: string, t: PromoTemplateId, r: ResolvedPromo, v?
   if (r.figure) q.set('fig', r.figure)
   if (r.figureLabel) q.set('figl', r.figureLabel)
   if (r.milestone && r.milestone !== 'auto') q.set('ms', r.milestone)
+  if (r.badges?.length) q.set('bdg', r.badges.join(','))
   if (r.quotes?.length) q.set('quotes', r.quotes.join(','))
   if (t === 'reviews' && r.reviewCount === 1) q.set('n', '1')
   if (r.review) q.set('review', r.review)

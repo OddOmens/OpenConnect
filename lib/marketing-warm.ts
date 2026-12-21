@@ -12,7 +12,7 @@ import { PREVIEW_SHOT_WIDTH, SHOT_WIDTH, promoScreens, promoShots, promoVersion,
 import { cardFor } from './share-render/cards';
 import { prune } from './disk-cache';
 import { previewParam, promoUrl, resolvePromo, statsUrl } from './promo-settings';
-import { PROMO_TEMPLATES, type PromoTemplateId } from './prefs';
+import { PROMO_TEMPLATES, SHARE_TEMPLATES, type PromoTemplateId, type ShareTemplateId } from './prefs';
 
 const g = globalThis as unknown as { __marketingWarm?: { timer?: ReturnType<typeof setTimeout>; running: boolean; again: boolean } };
 const state = () => (g.__marketingWarm ??= { running: false, again: false });
@@ -70,17 +70,19 @@ async function warm() {
 
   // The grid as it was left, with the same URLs the page asks for.
   const mk = prefs.marketing;
-  let urls: string[];
-  if (mk.mode === 'promo') {
+  // The picked app's promo cards and every stats card for it (All Apps: the stats cards alone).
+  const urls: string[] = [];
+  const sv = statsVersion();
+  const statsFor = (id: string) => (Object.keys(SHARE_TEMPLATES) as ShareTemplateId[]).map((t) => statsUrl(id, { ...prefs.share, template: t }, 0, sv));
+  if (mk.app === 'all') {
+    urls.push(...statsFor('all'));
+  } else {
     const app = apps.find((a) => a.apple_id === mk.app) ?? apps[0];
     const id: string = app.apple_id;
     const available = new Set((await promoScreens(id)).screens.map((x) => x.id));
     const picked = (mk.shots[id] ?? []).filter((x) => available.has(x));
     const v = await promoVersion(id);
-    urls = (Object.keys(PROMO_TEMPLATES) as PromoTemplateId[]).map((t) => promoUrl(id, t, resolvePromo(mk, id, t, picked), v));
-  } else {
-    const v = statsVersion();
-    urls = ['all', ...apps.map((a) => a.apple_id as string)].map((id) => statsUrl(id, prefs.share, 0, v));
+    urls.push(...(Object.keys(PROMO_TEMPLATES) as PromoTemplateId[]).map((t) => promoUrl(id, t, resolvePromo(mk, id, t, picked), v)), ...statsFor(id));
   }
   const preview = previewParam(mk.cardSize);
   for (const url of urls) {

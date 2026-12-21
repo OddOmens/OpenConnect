@@ -75,9 +75,9 @@ export async function card(o, { preview = false } = {}) {
     ? {
         app, t, format: o.format, style: o.style, accent: hex(o.accent), type: o.type, frame: hex(o.frame), badge: flag(o.badge), rating: flag(o.rating),
         h: o.headline, sub: o.tagline, cta: o.cta, notes: o.notes, shots: list(o.shots), quotes: list(o.quotes), n: o.reviews, review: o.review,
-        nums: list(o.numbers), eb: o.eyebrow, fig: o.figure, figl: o.figureLabel, ms: o.milestone,
+        nums: list(o.numbers), eb: o.eyebrow, fig: o.figure, figl: o.figureLabel, ms: o.milestone, bdg: list(o.badges),
       }
-    : { app, t, range: o.range, format: o.format, theme: o.theme, hero: o.hero, stats: list(o.stats), list: flag(o.list), pick: o.pick };
+    : { app, t, kind: 'stats', range: o.range, format: o.format, theme: o.theme, hero: o.hero, stats: list(o.stats), list: flag(o.list), pick: o.pick };
   // video: the animated MP4 (hook, launch, spotlight, cascade, number, quote) instead of the PNG.
   const video = !!o.video && promo;
   if (video && !ANIMATED_TEMPLATES.includes(t)) throw new Error(`Animated cards: ${ANIMATED_TEMPLATES.join(', ')}.`);

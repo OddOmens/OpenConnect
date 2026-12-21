@@ -8,7 +8,7 @@ import { promoInfo, statsVersion } from '@/lib/promo-screens'
 export const dynamic = 'force-dynamic'
 
 // How long the page waits for the promo app's material (from disk after the first time) before
-// leaving it to the browser to fetch.
+// leaving it to the browser to fetch. All Apps has stats cards only, so nothing to wait for.
 const INFO_WAIT = 1200
 
 // Rendered with the settings and apps already in the HTML, so the cards start loading at once
@@ -20,7 +20,7 @@ export default async function MarketingPage() {
   const visible = apps.filter((a) => !a.hidden)
   const promoApp = visible.find((a) => a.apple_id === prefs.marketing.app) ?? visible[0]
   let screens: { app: string; data: PromoScreens } | null = null
-  if (prefs.marketing.mode === 'promo' && promoApp) {
+  if (prefs.marketing.app !== 'all' && promoApp) {
     const info = await Promise.race([promoInfo(promoApp.apple_id).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), INFO_WAIT))])
     if (info) screens = { app: promoApp.apple_id, data: info as unknown as PromoScreens }
   }

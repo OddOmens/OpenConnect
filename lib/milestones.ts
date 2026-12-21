@@ -102,3 +102,61 @@ export function pickMilestone(id: MilestoneId | undefined, f: MilestoneFacts, op
   }
   return null;
 }
+
+// --- Badges --------------------------------------------------------------------------------
+// The small figures a promo card can show (laurels, chips, the App Store page's info strip),
+// picked and ordered per card.
+
+export const BADGES = {
+  rating: 'Rating',
+  downloads: 'Downloads',
+  ratings: 'Ratings',
+  reviews: 'Reviews',
+  price: 'Price',
+  category: 'Category',
+  anniversary: 'Time on the App Store',
+  version: 'Version',
+  countries: 'Countries',
+} as const
+export type BadgeId = keyof typeof BADGES
+
+export interface BadgeFacts extends MilestoneFacts {
+  price: string | null
+  genre: string | null
+}
+
+export interface BadgeFigure {
+  id: BadgeId
+  value: string        // big: "4.8", "5K+", "Free"
+  label: string        // small, under it: "downloads"
+  chip: string         // as one line: "5K+ downloads"
+  stars?: number       // the rating, for a row of stars
+}
+
+/** One badge, or null when the app has nothing to show for it. */
+export function badgeOf(id: BadgeId, f: BadgeFacts): BadgeFigure | null {
+  switch (id) {
+    case 'rating':
+      return f.rating != null && f.ratingCount > 0 ? { id, value: f.rating.toFixed(1), label: 'rating', chip: f.rating.toFixed(1), stars: f.rating } : null
+    case 'ratings': {
+      const v = roundedPlus(f.ratingCount, 10) ?? (f.ratingCount > 0 ? String(f.ratingCount) : null)
+      return v ? { id, value: v, label: 'ratings', chip: `${v} ratings` } : null
+    }
+    case 'price':
+      return f.price ? { id, value: f.price, label: f.price === 'Free' ? 'to download' : 'price', chip: f.price } : null
+    case 'category':
+      return f.genre ? { id, value: f.genre, label: 'category', chip: f.genre } : null
+    case 'version':
+      return f.version ? { id, value: f.version, label: 'version', chip: `Version ${f.version}` } : null
+    case 'anniversary': {
+      const m = milestoneOf('anniversary', f)
+      if (!m) return null
+      const unit = m.phrase.replace(/^\d+ /, '').replace(' on the App Store', '')
+      return { id, value: m.value, label: `${unit} live`, chip: m.phrase }
+    }
+    default: {
+      const m = milestoneOf(id, f)
+      return m ? { id, value: m.value, label: m.label.toLowerCase(), chip: m.phrase.replace(/^downloads in /, '') } : null
+    }
+  }
+}

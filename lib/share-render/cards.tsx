@@ -16,14 +16,14 @@ import { MapCard, MilestoneCard, RatingCard, ReachCard, ReviewCard } from './tem
 import { LAYERS, PromoCard, PROMO_SIZES, PromoOptions } from './promo';
 import { ANIMATED, encodeVideo } from './video';
 import { drawCard } from './pool';
-import { MILESTONES, type MilestoneId } from '@/lib/milestones';
+import { BADGES, MILESTONES, type BadgeId, type MilestoneId } from '@/lib/milestones';
 import { backdrop, grain, iconAccent } from './backdrop';
 import { RENDER_VERSION } from './version';
 import { listing, promoData } from '@/lib/marketing';
 import { PREVIEW_SHOT_WIDTH, promoScreens, promoShots, promoVersion, SHOT_WIDTH, statsVersion } from '@/lib/promo-screens';
 import { prune, readCached, writeCached } from '@/lib/disk-cache';
 import {
-  AUTO_ACCENT, DEFAULT_PROMO_NUMBERS, PROMO_FORMATS, PROMO_NUMBERS, PromoNumberId, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId, SHARE_HEROES, SHARE_STATS, ShareHeroId, ShareStatId,
+  AUTO_ACCENT, DEFAULT_PROMO_NUMBERS, PROMO_FORMATS, PROMO_NUMBERS, PromoNumberId, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId, SHARE_HEROES, SHARE_STATS, ShareHeroId, ShareStatId, RATING_PANELS, STATS_MILESTONES, STATS_TILES, type RatingPanelId, type StatsMilestoneId, type StatsTileId,
 } from '@/lib/prefs';
 
 // --- Rendered PNG cache -------------------------------------------------------------
@@ -100,6 +100,13 @@ interface Picks {
   hero: ShareHeroId;
   stats: ShareStatId[];
   showList: boolean;
+  celebrate: StatsMilestoneId; // Milestone
+  tiles: StatsTileId[];
+  eyebrow?: string;
+  label?: string;
+  panel: RatingPanelId;        // Rating
+  storefronts: boolean;
+  reviewCountry: boolean;      // Review
 }
 
 // The Marketing page's grid shows cards at a fraction of their size, so its previews are rasterised
@@ -130,19 +137,19 @@ async function renderStats(appId: string | undefined, range: ShareRange, format:
       const data = ratingShare(appId);
       if (!data) return null;
       const icons = await Promise.all(data.icons.map(inlineIcon));
-      return draw(<RatingCard data={data} icons={icons.length ? icons : [null]} format={format} theme={theme} />, format, scale);
+      return draw(<RatingCard data={data} icons={icons.length ? icons : [null]} format={format} theme={theme} panel={picks.panel} storefronts={picks.storefronts} />, format, scale);
     }
     case 'review': {
       const data = reviewShare(appId, picks.pick);
       if (!data) return null;
       const [icons, reviewAppIcon] = await Promise.all([Promise.all(data.icons.map(inlineIcon)), inlineIcon(data.review?.appIcon ?? null)]);
-      return draw(<ReviewCard data={data} icons={icons.length ? icons : [null]} reviewAppIcon={reviewAppIcon} format={format} theme={theme} />, format, scale);
+      return draw(<ReviewCard data={data} icons={icons.length ? icons : [null]} reviewAppIcon={reviewAppIcon} format={format} theme={theme} country={picks.reviewCountry} />, format, scale);
     }
     case 'milestone': {
       const data = milestoneShare(appId);
       if (!data) return null;
       const icons = await Promise.all(data.icons.map(inlineIcon));
-      return draw(<MilestoneCard data={data} icons={icons.length ? icons : [null]} format={format} theme={theme} />, format, scale);
+      return draw(<MilestoneCard data={data} icons={icons.length ? icons : [null]} format={format} theme={theme} o={picks} />, format, scale);
     }
   }
   const full = shareData(appId, range, picks.hero);
@@ -199,6 +206,7 @@ async function promoRequest(q: URLSearchParams, template: PromoTemplateId) {
     figure: text(q.get('fig'), 12) || undefined,
     figureLabel: text(q.get('figl'), 60) || undefined,
     milestone: q.get('ms') && q.get('ms')! in MILESTONES ? (q.get('ms') as MilestoneId) : undefined,
+    badges: (q.get('bdg') ?? '').split(',').filter((b) => b in BADGES).slice(0, 4) as BadgeId[],
     reviewCount: q.get('n') === '1' ? 1 : 3,
     quotes: (q.get('quotes') ?? '').split(',').filter((v) => /^\d{1,2}$/.test(v)).map(Number).slice(0, 3),
     review: /^[\w.-]{1,80}$/.test(q.get('review') ?? '') ? q.get('review')! : undefined,
@@ -285,7 +293,10 @@ export async function videoFor(q: URLSearchParams): Promise<VideoResult> {
 /** The card a request asks for: its key and ETag at once, its PNG when `png()` is called. */
 export async function cardFor(q: URLSearchParams): Promise<CardResult> {
   const t = q.get('t');
-  if (t && t in PROMO_TEMPLATES) return promoCard(q, t as PromoTemplateId);
+  // Milestone is both a stats and a promo template: stats links say kind=stats (older ones have a
+  // theme or range and no style).
+  const stats = q.get('kind') === 'stats' || ((q.has('theme') || q.has('range')) && !q.has('style'));
+  if (t && t in PROMO_TEMPLATES && !(stats && t in SHARE_TEMPLATES)) return promoCard(q, t as PromoTemplateId);
   const appParam = q.get('app');
   const appId = appParam && appParam !== 'all' ? appParam : undefined;
   const range: ShareRange = isShareRange(q.get('range')) ? (q.get('range') as ShareRange) : '30d';
@@ -299,10 +310,18 @@ export async function cardFor(q: URLSearchParams): Promise<CardResult> {
     stats: statsParam === null ? (Object.keys(SHARE_STATS) as ShareStatId[]) : (statsParam.split(',').filter((s) => s in SHARE_STATS) as ShareStatId[]),
     showList: q.get('list') !== '0',
     hero: (q.get('hero') && q.get('hero')! in SHARE_HEROES ? q.get('hero') : 'first_time') as ShareHeroId,
+    // Milestone / Rating / Review: missing parameters give the defaults (no countries).
+    celebrate: (q.get('ms') && q.get('ms')! in STATS_MILESTONES ? q.get('ms') : 'downloads') as StatsMilestoneId,
+    tiles: q.has('tiles') ? (q.get('tiles')!.split(',').filter((t) => t in STATS_TILES).slice(0, 3) as StatsTileId[]) : ['rating', 'since'],
+    eyebrow: text(q.get('eb'), 40) || undefined,
+    label: text(q.get('lbl'), 60) || undefined,
+    panel: (q.get('panel') && q.get('panel')! in RATING_PANELS ? q.get('panel') : 'breakdown') as RatingPanelId,
+    storefronts: q.get('sf') === '1',
+    reviewCountry: q.get('rc') === '1',
   };
 
   const scale = PREVIEW_SCALES[q.get('preview') ?? ''] ?? 1;
-  const key = [RENDER_VERSION, shareDataVersion(), appId || 'all', range, format, themeId, picks.template, picks.pick, picks.hero, picks.stats.join(','), picks.showList, scale].join('|');
+  const key = [RENDER_VERSION, shareDataVersion(), appId || 'all', range, format, themeId, picks.template, picks.pick, picks.hero, picks.stats.join(','), picks.showList, picks.celebrate, picks.tiles.join(','), picks.eyebrow, picks.label, picks.panel, picks.storefronts, picks.reviewCountry, scale].join('|');
   return {
     ok: true, key, etag: etagOf(key), current: q.get('v') === statsVersion(),
     png: () => cachedPng(key, () => renderStats(appId, range, format, THEMES[themeId], picks, scale)),

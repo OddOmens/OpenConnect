@@ -150,10 +150,18 @@ function spotlightLine(data: PromoData): string {
 }
 
 /** Big Number's words under the figure, for what it counts (see bigNumber in share-render/promo.tsx). */
-export function numberLine(data: { name: string }, kind: 'downloads' | 'countries' | 'rating' | 'custom'): string {
+export function numberLine(
+  data: { name: string },
+  kind: 'downloads' | 'countries' | 'rating' | 'ratings' | 'reviews' | 'version' | `anniversary:${string}` | 'custom',
+): string {
   if (kind === 'downloads') return `downloads of *${data.name}* and counting`;
   if (kind === 'countries') return `countries use *${data.name}*`;
   if (kind === 'rating') return `average rating for *${data.name}*`;
+  if (kind === 'ratings') return `ratings for *${data.name}* and counting`;
+  if (kind === 'reviews') return `people reviewed *${data.name}*`;
+  if (kind === 'version') return `the newest *${data.name}* is here`;
+  // "2" + "years of Afternoon on the App Store"
+  if (kind.startsWith('anniversary:')) return `${kind.slice(12).split(' ')[0].toLowerCase()} of *${data.name}* on the App Store`;
   return `*${data.name}*`;
 }
 

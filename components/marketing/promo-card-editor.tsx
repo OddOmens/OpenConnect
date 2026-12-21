@@ -9,7 +9,7 @@ import {
   type PromoCardSettings, type PromoFormatId, type PromoStyleId, type PromoTemplateId, type PromoTypeId, type ReviewCount, type UiPrefs,
 } from '@/lib/prefs'
 import { ANIMATED_TEMPLATES, PROMO_USES, videoUrl, type PromoTextKey, type ResolvedPromo } from '@/lib/promo-settings'
-import { MILESTONES, milestoneOf, pickMilestone, type MilestoneId } from '@/lib/milestones'
+import { BADGES, MILESTONES, badgeOf, milestoneOf, pickMilestone, type BadgeId, type MilestoneId } from '@/lib/milestones'
 import { postCopy } from '@/lib/post-copy'
 import { fmtDate } from '@/lib/format'
 import { TERRITORY_BY_CODE } from '@/lib/territories'
@@ -25,7 +25,7 @@ const TEXT_LABELS: Record<TextKey, string> = {
 }
 const TEXT_MAX: Record<TextKey, number> = { headline: 120, tagline: 240, eyebrow: 60, figure: 12, figureLabel: 60, cta: 40, notes: 1200 }
 
-function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+export function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <section className="space-y-2.5 border-b border-border px-4 py-4 last:border-0">
       <div className="flex items-center justify-between gap-2">
@@ -37,7 +37,7 @@ function Section({ title, children, aside }: { title: string; children: React.Re
   )
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
       <span className="text-xs text-muted-foreground">{label}</span>
@@ -91,7 +91,7 @@ function TriState({ value, onChange }: { value: boolean | undefined; onChange: (
 }
 
 /** A text setting typed here, saved a moment after typing stops (each save re-renders the card). */
-function TextField({ label, value, placeholder, multiline, maxLength, onCommit }: {
+export function TextField({ label, value, placeholder, multiline, maxLength, onCommit }: {
   label: string
   value: string
   placeholder: string
@@ -191,11 +191,7 @@ function ReviewPicker({ info, picked, onPick }: { info: PromoScreens | null; pic
   )
 }
 
-/**
- * The popup for one promo card: a large preview, and beside it everything that card uses. Each
- * setting starts as "all cards" (the toolbar's) until it's changed here; Reset clears them all.
- */
-export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarShots, resolved, url, placeholder: firstImage, aspect, busy, onDownload }: {
+interface PanelProps {
   template: PromoTemplateId
   appId: string
   mk: Marketing
@@ -204,11 +200,16 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
   toolbarShots: string[]
   resolved: ResolvedPromo
   url: string
-  placeholder?: string // shown until `url` has loaded (the grid's preview, already in the browser)
-  aspect: string
   busy: boolean
   onDownload: () => void
-}) {
+}
+
+/**
+ * Everything one promo card uses, as a column: in the Marketing page's side panel and beside the
+ * large preview in the card's popup. Each setting starts as "all cards" until it's changed here;
+ * Reset clears them all.
+ */
+export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarShots, resolved, url, busy, onDownload }: PanelProps) {
   const uses = PROMO_USES[template]
   const own: PromoCardSettings = mk.cards[appId]?.[template] ?? {}
   const appCopy = mk.copy[appId] ?? {}
@@ -233,15 +234,9 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
   }
   const edited = Object.keys(own).length > 0
 
-  // The preview keeps showing the last image until the next one has loaded (a hidden <img> loads it).
-  const [shown, setShown] = useState(firstImage ?? url)
-  const loading = url !== shown
-
-  // Animated cards: the MP4 plays in place of the picture. The first one takes a few seconds.
+  // Animated cards also download as an MP4.
   const animated = ANIMATED_TEMPLATES.includes(template)
-  const [motion, setMotion] = useState(false)
   const video = videoUrl(url)
-  const [videoReady, setVideoReady] = useState<string | null>(null)
   const [videoError, setVideoError] = useState(false)
   const [savingVideo, setSavingVideo] = useState(false)
   const saveVideo = async () => {
@@ -294,6 +289,335 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
     if (template === 'quote' && k === 'headline') return 'The review, in quotes. Type to use your own words'
     return own || (k === 'tagline' ? 'No tagline' : '')
   }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div>
+          <div className="text-sm font-semibold">{PROMO_TEMPLATES[template]}</div>
+          <div className="text-xs text-muted-foreground">{edited ? 'This card has its own settings' : 'Same as all cards'}</div>
+        </div>
+        <Button variant="ghost" size="sm" className="gap-1.5" disabled={!edited} onClick={reset}>
+          <RotateCcw className="h-3.5 w-3.5" /> Reset
+        </Button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Section title="Look">
+          <Row label="Size">
+            <select
+              value={own.format ?? ''}
+              onChange={(e) => setOwn({ format: (e.target.value || undefined) as PromoFormatId | undefined })}
+              className={selectSmCls}
+              aria-label="Size"
+            >
+              <option value="">All cards ({PROMO_FORMATS[mk.format].split(' · ')[0]})</option>
+              {(Object.keys(PROMO_FORMATS) as PromoFormatId[]).map((f) => <option key={f} value={f}>{PROMO_FORMATS[f]}</option>)}
+            </select>
+          </Row>
+          <Row label="Style">
+            <select
+              value={own.style ?? ''}
+              onChange={(e) => setOwn({ style: (e.target.value || undefined) as PromoStyleId | undefined })}
+              className={selectSmCls}
+              aria-label="Style"
+            >
+              <option value="">All cards ({PROMO_STYLES[mk.style]})</option>
+              {(Object.keys(PROMO_STYLES) as PromoStyleId[]).map((st) => <option key={st} value={st}>{PROMO_STYLES[st]}</option>)}
+            </select>
+          </Row>
+          <Row label="Type">
+            <select
+              value={own.type ?? ''}
+              onChange={(e) => setOwn({ type: (e.target.value || undefined) as PromoTypeId | undefined })}
+              className={selectSmCls}
+              aria-label="Type"
+            >
+              <option value="">All cards ({PROMO_TYPES[mk.type]})</option>
+              {(Object.keys(PROMO_TYPES) as PromoTypeId[]).map((t) => <option key={t} value={t}>{PROMO_TYPES[t]}</option>)}
+            </select>
+          </Row>
+          <Row label="Accent">
+            <button
+              onClick={() => setOwn({ accent: undefined })}
+              className={cn('h-6 rounded-full border px-2 text-[11px]', own.accent ? 'border-border text-muted-foreground' : 'border-foreground')}
+              title="Same as all cards"
+            >
+              All
+            </button>
+            <button
+              onClick={() => setOwn({ accent: AUTO_ACCENT })}
+              title="Match the app icon"
+              aria-label="Accent: match the app icon"
+              className={cn('h-6 w-6 rounded-full border-2', own.accent === AUTO_ACCENT ? 'border-foreground' : 'border-transparent')}
+              style={{ background: info?.iconAccent ?? '#3b82f6' }}
+            />
+            {PROMO_ACCENTS.map((c) => (
+              <button
+                key={c}
+                onClick={() => setOwn({ accent: c })}
+                aria-label={`Accent ${c}`}
+                className={cn('h-6 w-6 rounded-full border-2', own.accent === c ? 'border-foreground' : 'border-transparent')}
+                style={{ background: c }}
+              />
+            ))}
+            <label className="relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-border" title="Custom color" style={{ background: 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' }}>
+              <input type="color" value={resolved.accent === AUTO_ACCENT ? info?.iconAccent ?? '#3b82f6' : resolved.accent} onChange={(e) => setOwn({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom accent color" />
+            </label>
+          </Row>
+          {uses.shots > 0 && (
+            <Row label="iPhone">
+              <button
+                onClick={() => setOwn({ frameColor: undefined })}
+                className={cn('h-6 rounded-full border px-2 text-[11px]', own.frameColor ? 'border-border text-muted-foreground' : 'border-foreground')}
+                title="Same as all cards"
+              >
+                All
+              </button>
+              {(Object.keys(PROMO_FRAMES) as (keyof typeof PROMO_FRAMES)[]).map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setOwn({ frameColor: c })}
+                  title={PROMO_FRAMES[c]}
+                  aria-label={`${PROMO_FRAMES[c]} iPhone`}
+                  className={cn('h-6 w-6 rounded-full border-2', own.frameColor === c ? 'border-foreground' : 'border-transparent')}
+                  style={{ background: `linear-gradient(135deg, ${c}, ${c}cc)` }}
+                />
+              ))}
+            </Row>
+          )}
+          <Row label="App Store button">
+            <TriState value={own.showBadge} onChange={(v) => setOwn({ showBadge: v })} />
+          </Row>
+          {uses.rating && (
+            <Row label="Rating">
+              <TriState value={own.showRating} onChange={(v) => setOwn({ showRating: v })} />
+            </Row>
+          )}
+          {uses.numbers &&
+            (Object.keys(PROMO_NUMBERS) as PromoNumberId[]).map((n) => (
+              <Row key={n} label={PROMO_NUMBERS[n]}>
+                <TriState value={own.numbers?.[n]} onChange={(v) => setOwn({ numbers: { ...own.numbers, [n]: v } })} />
+              </Row>
+            ))}
+          {uses.numbers && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">Badges</span>
+                <span className="text-[11px] text-muted-foreground">{own.badges?.length ? 'This card’s own, in order' : 'Rating + the numbers above'}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(BADGES) as BadgeId[]).map((id) => {
+                  const mine = own.badges ?? []
+                  const position = mine.indexOf(id)
+                  const fig = info?.facts ? badgeOf(id, { ...info.facts.milestone, price: info.facts.price, genre: info.facts.genre }) : null
+                  const off = !!info?.facts && !fig
+                  return (
+                    <button
+                      key={id}
+                      disabled={off && position < 0}
+                      onClick={() => setOwn({ badges: position >= 0 ? mine.filter((x) => x !== id) : [...mine, id].slice(-4) })}
+                      title={off ? 'Not for this app yet' : fig?.chip}
+                      className={cn(
+                        'flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors disabled:opacity-40',
+                        position >= 0 ? 'border-foreground bg-accent text-foreground' : 'border-border text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {position >= 0 && <span className="tabular-nums">{position + 1}</span>}
+                      {BADGES[id]}
+                      {fig && <span className="text-muted-foreground">· {fig.value}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-[11px] text-muted-foreground">Pick up to 4, in the order they should show. None picked: the rating and the numbers above.</p>
+            </div>
+          )}
+          {(template === 'number' || template === 'rated') && (
+            <Row label="Big number shows">
+              <select
+                value={own.milestone ?? 'auto'}
+                onChange={(e) => setOwn({ milestone: e.target.value === 'auto' ? undefined : (e.target.value as MilestoneId) })}
+                className={selectSmCls}
+                aria-label="Big number shows"
+              >
+                {(Object.keys(MILESTONES) as MilestoneId[]).map((id) => {
+                  const m = id === 'auto' || !info?.facts ? null : milestoneOf(id, info.facts.milestone)
+                  const off = id !== 'auto' && !!info?.facts && !m
+                  return (
+                    <option key={id} value={id} disabled={off}>
+                      {id === 'auto' ? (template === 'rated' ? 'Automatic (the rating)' : 'Automatic') : MILESTONES[id]}{m ? ` · ${m.value}` : off ? ' · not yet' : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </Row>
+          )}
+          {template === 'milestone' && (
+            <Row label="Celebrate">
+              <select
+                value={own.milestone ?? 'auto'}
+                onChange={(e) => setOwn({ milestone: e.target.value === 'auto' ? undefined : (e.target.value as MilestoneId) })}
+                className={selectSmCls}
+                aria-label="Milestone"
+              >
+                {(Object.keys(MILESTONES) as MilestoneId[]).map((id) => {
+                  const m = id === 'auto' || !info?.facts ? null : milestoneOf(id, info.facts.milestone)
+                  const off = id !== 'auto' && !!info?.facts && !m
+                  return (
+                    <option key={id} value={id} disabled={off}>
+                      {MILESTONES[id]}{m ? ` · ${m.value}` : off ? ' · not yet' : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </Row>
+          )}
+        </Section>
+
+        <Section title="Text">
+          {uses.text.map((k) => (
+            <TextField
+              key={`${template}-${k}`}
+              label={k === 'notes' && template === 'feature' ? 'Features' : TEXT_LABELS[k]}
+              value={own[k] ?? ''}
+              placeholder={placeholder(k)}
+              multiline={k === 'headline' || k === 'notes' || k === 'tagline'}
+              maxLength={TEXT_MAX[k]}
+              onCommit={(v) => setOwn({ [k]: v })}
+            />
+          ))}
+          <p className="text-[11px] text-muted-foreground">
+            Empty uses the text for all cards, or the template&apos;s own (shown faded). Anything typed here replaces what the card works out, numbers included. Line breaks in a headline are kept; put *stars* around the words to
+            accent.
+          </p>
+        </Section>
+
+        {info?.facts && (() => {
+          const post = postCopy(template, info.facts, {
+            headline: resolved.headline || info.copy[template]?.headline || '',
+            tagline: resolved.tagline ?? info.copy[template]?.tagline ?? '',
+            notes: resolved.notes,
+            numbers: resolved.numbers,
+            figure: resolved.figure,
+            figureLabel: resolved.figureLabel,
+            milestone: resolved.milestone,
+          })
+          return (
+            <Section title="Post">
+              <p className="text-[11px] text-muted-foreground">Words to go with this card, from the same wording. Edit to taste before posting.</p>
+              <CopyBlock label="Caption" hint="Instagram · Threads · TikTok · LinkedIn" text={`${post.caption}\n\n${post.hashtags.join(' ')}`} />
+              <CopyBlock label="Short post" hint={`X · ${post.short.length > 280 ? 'over' : 'fits'} 280`} text={post.short} />
+              <CopyBlock label="Alt text" hint="for screen readers" text={post.alt} />
+            </Section>
+          )
+        })()}
+
+        {uses.shots > 0 && (
+          <Section
+            title="Screenshots"
+            aside={ownShots.length > 0 && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOwn({ shots: undefined })} title="Use the toolbar's screenshots">Reset</Button>}
+          >
+            <p className="text-[11px] text-muted-foreground">
+              {ownShots.length ? 'This card’s own, in order.' : 'Same as all cards. Click to give this card its own.'} It shows up to {uses.shots}
+              {template === 'update' ? ' (on 16:9 only)' : ''}.
+            </p>
+            {!info ? (
+              <p className="text-xs text-muted-foreground">Loading…</p>
+            ) : info.screens.length ? (
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {info.screens.map((x) => (
+                  <ScreenThumb key={x.id} shot={x} order={cardShots.indexOf(x.id) + 1} frame={resolved.frameColor} onClick={() => toggleShot(x.id)} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">No screenshots for this app yet.</p>
+            )}
+          </Section>
+        )}
+
+        {uses.review && <ReviewPicker info={info} picked={own.review} onPick={(review) => setOwn({ review })} />}
+
+        {uses.quotes && (
+          <Section
+            title="Reviews"
+            aside={ownQuotes.length > 0 && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOwn({ quotes: undefined })} title="Use the best short reviews">Reset</Button>}
+          >
+            <Row label="Show">
+              <Segmented
+                value={String(reviewCount)}
+                onChange={(v) => setOwn({ reviewCount: v === '1' ? 1 : undefined })}
+                options={([3, 1] as ReviewCount[]).map((n) => ({ value: String(n), label: REVIEW_COUNTS[n] }))}
+              />
+            </Row>
+            <p className="text-[11px] text-muted-foreground">
+              {reviewCount === 1
+                ? ownQuotes.length ? 'Picked.' : 'The best short 5★ review. Pick one to choose it yourself.'
+                : ownQuotes.length ? 'Picked, in order: the first in front, the others fanned out behind it.' : 'The best short 5★ reviews. Pick up to 3 to choose them yourself; the first goes in front.'}
+            </p>
+            {!info ? (
+              <p className="text-xs text-muted-foreground">Loading…</p>
+            ) : info.quotes.length ? (
+              <ul className="space-y-1.5">
+                {info.quotes.map((q) => {
+                  const order = ownQuotes.indexOf(q.index) + 1
+                  return (
+                    <li key={q.index}>
+                      <button
+                        onClick={() => toggleQuote(q.index)}
+                        aria-pressed={order > 0}
+                        className={cn('flex w-full gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors', order > 0 ? 'border-foreground/40 bg-accent' : 'border-border hover:bg-accent/50')}
+                      >
+                        <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold', order > 0 ? 'bg-primary text-primary-foreground' : 'border border-border')}>{order || ''}</span>
+                        <span className="min-w-0">
+                          <span className="line-clamp-2">“{q.body}”</span>
+                          <span className="text-muted-foreground">{q.reviewer}</span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">No short 5★ written reviews yet.</p>
+            )}
+          </Section>
+        )}
+      </div>
+
+      <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+        {videoError && <span className="mr-auto text-[11px] text-destructive">The MP4 couldn&apos;t be made.</span>}
+        {animated && (
+          <Button size="sm" variant="outline" className="gap-1.5" disabled={savingVideo} onClick={saveVideo} title="6-second H.264 video for Reels, TikTok, Shorts and X">
+            {savingVideo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
+            Download MP4
+          </Button>
+        )}
+        <Button size="sm" className="gap-1.5" disabled={busy} onClick={onDownload}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          Download PNG
+        </Button>
+      </div>
+    </>
+  )
+}
+
+/** The popup for one promo card: a large preview, and beside it the card's settings. */
+export function PromoCardEditor({ placeholder: firstImage, aspect, ...props }: PanelProps & {
+  placeholder?: string // shown until `url` has loaded (the grid's preview, already in the browser)
+  aspect: string
+}) {
+  const { template, url } = props
+  // The preview keeps showing the last image until the next one has loaded (a hidden <img> loads it).
+  const [shown, setShown] = useState(firstImage ?? url)
+  const loading = url !== shown
+
+  // Animated cards: the MP4 plays in place of the picture. The first one takes a few seconds.
+  const animated = ANIMATED_TEMPLATES.includes(template)
+  const [motion, setMotion] = useState(false)
+  const video = videoUrl(url)
+  const [videoReady, setVideoReady] = useState<string | null>(null)
+  const [videoError, setVideoError] = useState(false)
 
   return (
     <div className="flex max-h-[90vh] w-[min(95vw,1200px)] flex-col overflow-hidden md:flex-row">
@@ -351,258 +675,7 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
       </div>
 
       <aside className="flex w-full shrink-0 flex-col border-t border-border md:w-[380px] md:border-l md:border-t-0">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <div>
-            <div className="text-sm font-semibold">{PROMO_TEMPLATES[template]}</div>
-            <div className="text-xs text-muted-foreground">{edited ? 'This card has its own settings' : 'Same as all cards'}</div>
-          </div>
-          <Button variant="ghost" size="sm" className="gap-1.5" disabled={!edited} onClick={reset}>
-            <RotateCcw className="h-3.5 w-3.5" /> Reset
-          </Button>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <Section title="Look">
-            <Row label="Size">
-              <select
-                value={own.format ?? ''}
-                onChange={(e) => setOwn({ format: (e.target.value || undefined) as PromoFormatId | undefined })}
-                className={selectSmCls}
-                aria-label="Size"
-              >
-                <option value="">All cards ({PROMO_FORMATS[mk.format].split(' · ')[0]})</option>
-                {(Object.keys(PROMO_FORMATS) as PromoFormatId[]).map((f) => <option key={f} value={f}>{PROMO_FORMATS[f]}</option>)}
-              </select>
-            </Row>
-            <Row label="Style">
-              <select
-                value={own.style ?? ''}
-                onChange={(e) => setOwn({ style: (e.target.value || undefined) as PromoStyleId | undefined })}
-                className={selectSmCls}
-                aria-label="Style"
-              >
-                <option value="">All cards ({PROMO_STYLES[mk.style]})</option>
-                {(Object.keys(PROMO_STYLES) as PromoStyleId[]).map((st) => <option key={st} value={st}>{PROMO_STYLES[st]}</option>)}
-              </select>
-            </Row>
-            <Row label="Type">
-              <select
-                value={own.type ?? ''}
-                onChange={(e) => setOwn({ type: (e.target.value || undefined) as PromoTypeId | undefined })}
-                className={selectSmCls}
-                aria-label="Type"
-              >
-                <option value="">All cards ({PROMO_TYPES[mk.type]})</option>
-                {(Object.keys(PROMO_TYPES) as PromoTypeId[]).map((t) => <option key={t} value={t}>{PROMO_TYPES[t]}</option>)}
-              </select>
-            </Row>
-            <Row label="Accent">
-              <button
-                onClick={() => setOwn({ accent: undefined })}
-                className={cn('h-6 rounded-full border px-2 text-[11px]', own.accent ? 'border-border text-muted-foreground' : 'border-foreground')}
-                title="Same as all cards"
-              >
-                All
-              </button>
-              <button
-                onClick={() => setOwn({ accent: AUTO_ACCENT })}
-                title="Match the app icon"
-                aria-label="Accent: match the app icon"
-                className={cn('h-6 w-6 rounded-full border-2', own.accent === AUTO_ACCENT ? 'border-foreground' : 'border-transparent')}
-                style={{ background: info?.iconAccent ?? '#3b82f6' }}
-              />
-              {PROMO_ACCENTS.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setOwn({ accent: c })}
-                  aria-label={`Accent ${c}`}
-                  className={cn('h-6 w-6 rounded-full border-2', own.accent === c ? 'border-foreground' : 'border-transparent')}
-                  style={{ background: c }}
-                />
-              ))}
-              <label className="relative h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-border" title="Custom color" style={{ background: 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' }}>
-                <input type="color" value={resolved.accent === AUTO_ACCENT ? info?.iconAccent ?? '#3b82f6' : resolved.accent} onChange={(e) => setOwn({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom accent color" />
-              </label>
-            </Row>
-            {uses.shots > 0 && (
-              <Row label="iPhone">
-                <button
-                  onClick={() => setOwn({ frameColor: undefined })}
-                  className={cn('h-6 rounded-full border px-2 text-[11px]', own.frameColor ? 'border-border text-muted-foreground' : 'border-foreground')}
-                  title="Same as all cards"
-                >
-                  All
-                </button>
-                {(Object.keys(PROMO_FRAMES) as (keyof typeof PROMO_FRAMES)[]).map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setOwn({ frameColor: c })}
-                    title={PROMO_FRAMES[c]}
-                    aria-label={`${PROMO_FRAMES[c]} iPhone`}
-                    className={cn('h-6 w-6 rounded-full border-2', own.frameColor === c ? 'border-foreground' : 'border-transparent')}
-                    style={{ background: `linear-gradient(135deg, ${c}, ${c}cc)` }}
-                  />
-                ))}
-              </Row>
-            )}
-            <Row label="App Store button">
-              <TriState value={own.showBadge} onChange={(v) => setOwn({ showBadge: v })} />
-            </Row>
-            {uses.rating && (
-              <Row label="Rating">
-                <TriState value={own.showRating} onChange={(v) => setOwn({ showRating: v })} />
-              </Row>
-            )}
-            {uses.numbers &&
-              (Object.keys(PROMO_NUMBERS) as PromoNumberId[]).map((n) => (
-                <Row key={n} label={PROMO_NUMBERS[n]}>
-                  <TriState value={own.numbers?.[n]} onChange={(v) => setOwn({ numbers: { ...own.numbers, [n]: v } })} />
-                </Row>
-              ))}
-            {template === 'milestone' && (
-              <Row label="Celebrate">
-                <select
-                  value={own.milestone ?? 'auto'}
-                  onChange={(e) => setOwn({ milestone: e.target.value === 'auto' ? undefined : (e.target.value as MilestoneId) })}
-                  className={selectSmCls}
-                  aria-label="Milestone"
-                >
-                  {(Object.keys(MILESTONES) as MilestoneId[]).map((id) => {
-                    const m = id === 'auto' || !info?.facts ? null : milestoneOf(id, info.facts.milestone)
-                    const off = id !== 'auto' && !!info?.facts && !m
-                    return (
-                      <option key={id} value={id} disabled={off}>
-                        {MILESTONES[id]}{m ? ` · ${m.value}` : off ? ' · not yet' : ''}
-                      </option>
-                    )
-                  })}
-                </select>
-              </Row>
-            )}
-          </Section>
-
-          <Section title="Text">
-            {uses.text.map((k) => (
-              <TextField
-                key={`${template}-${k}`}
-                label={k === 'notes' && template === 'feature' ? 'Features' : TEXT_LABELS[k]}
-                value={own[k] ?? ''}
-                placeholder={placeholder(k)}
-                multiline={k === 'headline' || k === 'notes' || k === 'tagline'}
-                maxLength={TEXT_MAX[k]}
-                onCommit={(v) => setOwn({ [k]: v })}
-              />
-            ))}
-            <p className="text-[11px] text-muted-foreground">
-              Empty uses the text for all cards, or the template&apos;s own (shown faded). Anything typed here replaces what the card works out, numbers included. Line breaks in a headline are kept; put *stars* around the words to
-              accent.
-            </p>
-          </Section>
-
-          {info?.facts && (() => {
-            const post = postCopy(template, info.facts, {
-              headline: resolved.headline || info.copy[template]?.headline || '',
-              tagline: resolved.tagline ?? info.copy[template]?.tagline ?? '',
-              notes: resolved.notes,
-              numbers: resolved.numbers,
-              figure: resolved.figure,
-              figureLabel: resolved.figureLabel,
-              milestone: resolved.milestone,
-            })
-            return (
-              <Section title="Post">
-                <p className="text-[11px] text-muted-foreground">Words to go with this card, from the same wording. Edit to taste before posting.</p>
-                <CopyBlock label="Caption" hint="Instagram · Threads · TikTok · LinkedIn" text={`${post.caption}\n\n${post.hashtags.join(' ')}`} />
-                <CopyBlock label="Short post" hint={`X · ${post.short.length > 280 ? 'over' : 'fits'} 280`} text={post.short} />
-                <CopyBlock label="Alt text" hint="for screen readers" text={post.alt} />
-              </Section>
-            )
-          })()}
-
-          {uses.shots > 0 && (
-            <Section
-              title="Screenshots"
-              aside={ownShots.length > 0 && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOwn({ shots: undefined })} title="Use the toolbar's screenshots">Reset</Button>}
-            >
-              <p className="text-[11px] text-muted-foreground">
-                {ownShots.length ? 'This card’s own, in order.' : 'Same as all cards. Click to give this card its own.'} It shows up to {uses.shots}
-                {template === 'update' ? ' (on 16:9 only)' : ''}.
-              </p>
-              {!info ? (
-                <p className="text-xs text-muted-foreground">Loading…</p>
-              ) : info.screens.length ? (
-                <div className="flex flex-wrap gap-2.5 pt-1">
-                  {info.screens.map((x) => (
-                    <ScreenThumb key={x.id} shot={x} order={cardShots.indexOf(x.id) + 1} frame={resolved.frameColor} onClick={() => toggleShot(x.id)} />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">No screenshots for this app yet.</p>
-              )}
-            </Section>
-          )}
-
-          {uses.review && <ReviewPicker info={info} picked={own.review} onPick={(review) => setOwn({ review })} />}
-
-          {uses.quotes && (
-            <Section
-              title="Reviews"
-              aside={ownQuotes.length > 0 && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOwn({ quotes: undefined })} title="Use the best short reviews">Reset</Button>}
-            >
-              <Row label="Show">
-                <Segmented
-                  value={String(reviewCount)}
-                  onChange={(v) => setOwn({ reviewCount: v === '1' ? 1 : undefined })}
-                  options={([3, 1] as ReviewCount[]).map((n) => ({ value: String(n), label: REVIEW_COUNTS[n] }))}
-                />
-              </Row>
-              <p className="text-[11px] text-muted-foreground">
-                {reviewCount === 1
-                  ? ownQuotes.length ? 'Picked.' : 'The best short 5★ review. Pick one to choose it yourself.'
-                  : ownQuotes.length ? 'Picked, in order: the first in front, the others fanned out behind it.' : 'The best short 5★ reviews. Pick up to 3 to choose them yourself; the first goes in front.'}
-              </p>
-              {!info ? (
-                <p className="text-xs text-muted-foreground">Loading…</p>
-              ) : info.quotes.length ? (
-                <ul className="space-y-1.5">
-                  {info.quotes.map((q) => {
-                    const order = ownQuotes.indexOf(q.index) + 1
-                    return (
-                      <li key={q.index}>
-                        <button
-                          onClick={() => toggleQuote(q.index)}
-                          aria-pressed={order > 0}
-                          className={cn('flex w-full gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors', order > 0 ? 'border-foreground/40 bg-accent' : 'border-border hover:bg-accent/50')}
-                        >
-                          <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold', order > 0 ? 'bg-primary text-primary-foreground' : 'border border-border')}>{order || ''}</span>
-                          <span className="min-w-0">
-                            <span className="line-clamp-2">“{q.body}”</span>
-                            <span className="text-muted-foreground">{q.reviewer}</span>
-                          </span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">No short 5★ written reviews yet.</p>
-              )}
-            </Section>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
-          {animated && (
-            <Button size="sm" variant="outline" className="gap-1.5" disabled={savingVideo} onClick={saveVideo} title="6-second H.264 video for Reels, TikTok, Shorts and X">
-              {savingVideo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
-              Download MP4
-            </Button>
-          )}
-          <Button size="sm" className="gap-1.5" disabled={busy} onClick={onDownload}>
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            Download PNG
-          </Button>
-        </div>
+        <PromoCardPanel {...props} />
       </aside>
     </div>
   )

@@ -1,5 +1,5 @@
 // Client-safe types and defaults for dashboard customization and sync options.
-import type { MilestoneId } from './milestones'
+import type { BadgeId, MilestoneId } from './milestones'
 
 export const SECTIONS = {
   kpis: 'Key Metrics',
@@ -196,6 +196,35 @@ export const SHARE_STATS = {
 } as const
 export type ShareStatId = keyof typeof SHARE_STATS
 
+// Stats Milestone: what the big number celebrates, and the tiles under it (any of them, in order).
+export const STATS_MILESTONES = {
+  downloads: 'First-time downloads',
+  ratings: 'Ratings',
+  rating: 'Average rating',
+  years: 'Years on the App Store',
+  apps: 'Apps (All Apps)',
+  countries: 'Countries reached',
+} as const
+export type StatsMilestoneId = keyof typeof STATS_MILESTONES
+export const STATS_TILES = {
+  rating: 'Average rating',
+  downloads: 'First-time downloads',
+  ratings: 'Ratings',
+  since: 'On the App Store since',
+  apps: 'Apps',
+  countries: 'Countries reached',
+} as const
+export type StatsTileId = keyof typeof STATS_TILES
+
+// Stats Rating: what sits under the big rating.
+export const RATING_PANELS = {
+  breakdown: 'Review breakdown',
+  storefronts: 'Top storefronts',
+  both: 'Breakdown + storefronts',
+  none: 'Nothing',
+} as const
+export type RatingPanelId = keyof typeof RATING_PANELS
+
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'NZD', 'INR', 'BRL', 'MXN'] as const
 
 export type SectionWidth = 'full' | 'half'
@@ -284,7 +313,8 @@ export interface PromoCardSettings {
   eyebrow?: string             // the small capitals line (NEW ON THE APP STORE, WHAT'S NEW, MILESTONE)
   figure?: string              // the big number (Big Number, Milestone, Top Rated), e.g. "10K+"
   figureLabel?: string         // the words under it (Milestone, Top Rated)
-  milestone?: MilestoneId      // Milestone: what it celebrates (unset = automatic)
+  milestone?: MilestoneId      // Milestone: what it celebrates; Big Number / Top Rated: what the big figure shows
+  badges?: BadgeId[]           // the badges (laurels, chips, info strip), in order; unset = Rating + Numbers
   shots?: string[]             // this card's screenshots, in order
   quotes?: number[]            // Reviews: which reviews, the first in front
   reviewCount?: ReviewCount    // Reviews: one review, or three fanned out
@@ -304,6 +334,15 @@ export const PROMO_FRAMES = {
 } as const
 
 // How big the Marketing page draws its cards (S fits more on screen, L shows more detail).
+/** Which cards the Marketing grid shows: every card is for the picked app. */
+export const MARKETING_FILTERS = {
+  all: 'All',
+  promo: 'Promos',
+  stats: 'Stats',
+  animated: 'Animated',
+} as const
+export type MarketingFilterId = keyof typeof MARKETING_FILTERS
+
 export const CARD_SIZES = { s: 'S', m: 'M', l: 'L' } as const
 export type CardSizeId = keyof typeof CARD_SIZES
 
@@ -356,10 +395,19 @@ export interface UiPrefs {
     hero: ShareHeroId            // the big number and its chart (Overview)
     stats: ShareStatId[]         // tiles to show, in this order
     showList: boolean            // Top Markets (one app) / Top Apps (All Apps)
+    milestone: {                 // the Milestone card
+      celebrate: StatsMilestoneId
+      tiles: StatsTileId[]       // in this order, up to 3
+      eyebrow: string            // '' = MILESTONE
+      label: string              // under the number; '' = what it counts
+    }
+    ratingPanel: RatingPanelId   // the Rating card, under the rating
+    ratingStorefronts: boolean   // "… · 12 storefronts" under the rating
+    reviewCountry: boolean       // the reviewer's country on the Review card
   }
   marketing: {
-    mode: 'stats' | 'promo'
-    app: string                  // apple_id of the app the promo cards are about ('' = the top app)
+    filter: MarketingFilterId    // which cards the grid shows
+    app: string                  // apple_id of the app the cards are about ('all' = All Apps: stats only; '' = the top app)
     style: PromoStyleId
     accent: string               // #rrggbb, or 'auto' (each app's icon colour)
     type: PromoTypeId
@@ -373,7 +421,7 @@ export interface UiPrefs {
     copy: Record<string, { headline?: string; tagline?: string; cta?: string; notes?: string }>
     // Each card's own settings, per app and template (edited in the card's popup).
     cards: Record<string, Partial<Record<PromoTemplateId, PromoCardSettings>>>
-    optionsOpen: boolean         // the toolbar's option rows are shown (else folded away)
+    optionsOpen: boolean         // the settings panel beside the cards is shown (else folded away)
     cardSize: CardSizeId
   }
 }
@@ -408,11 +456,16 @@ export const DEFAULT_PREFS: UiPrefs = {
     range: '30d',
     template: 'overview',
     hero: 'first_time',
-    stats: Object.keys(SHARE_STATS) as ShareStatId[],
+    // Countries Reached and Storefronts are there to add, not on by default.
+    stats: (Object.keys(SHARE_STATS) as ShareStatId[]).filter((s) => s !== 'reach' && s !== 'storefronts'),
     showList: true,
+    milestone: { celebrate: 'downloads', tiles: ['rating', 'since'], eyebrow: '', label: '' },
+    ratingPanel: 'breakdown',
+    ratingStorefronts: false,
+    reviewCountry: false,
   },
   marketing: {
-    mode: 'stats',
+    filter: 'all',
     app: '',
     style: 'aura',
     accent: AUTO_ACCENT,
@@ -433,6 +486,16 @@ export const DEFAULT_PREFS: UiPrefs = {
 export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs {
   const p = { ...DEFAULT_PREFS, ...(saved || {}) }
   p.share = { ...DEFAULT_PREFS.share, ...(saved?.share || {}) }
+  // Saved before the card settings existed: the country tiles come off once (they can be added back).
+  if (saved?.share && !saved.share.milestone) p.share.stats = p.share.stats.filter((s) => s !== 'reach' && s !== 'storefronts')
+  const ms = p.share.milestone
+  p.share.milestone = {
+    celebrate: ms?.celebrate in STATS_MILESTONES ? ms.celebrate : DEFAULT_PREFS.share.milestone.celebrate,
+    tiles: Array.isArray(ms?.tiles) ? ms.tiles.filter((t) => t in STATS_TILES).slice(0, 3) : DEFAULT_PREFS.share.milestone.tiles,
+    eyebrow: typeof ms?.eyebrow === 'string' ? ms.eyebrow.slice(0, 40) : '',
+    label: typeof ms?.label === 'string' ? ms.label.slice(0, 60) : '',
+  }
+  if (!RATING_PANELS[p.share.ratingPanel]) p.share.ratingPanel = DEFAULT_PREFS.share.ratingPanel
   p.marketing = { ...DEFAULT_PREFS.marketing, ...(saved?.marketing || {}) }
   p.forecast = { ...DEFAULT_PREFS.forecast, ...(saved?.forecast || {}) }
   // Keep order valid if sections were added or removed since the prefs were saved.
@@ -459,6 +522,8 @@ export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs 
   if (p.marketing.accent !== AUTO_ACCENT && !/^#[0-9a-f]{6}$/i.test(p.marketing.accent)) p.marketing.accent = DEFAULT_PREFS.marketing.accent
   if (!/^#[0-9a-f]{6}$/i.test(p.marketing.frameColor)) p.marketing.frameColor = DEFAULT_PREFS.marketing.frameColor
   p.marketing.numbers = Array.isArray(p.marketing.numbers) ? p.marketing.numbers.filter((n) => n in PROMO_NUMBERS) : DEFAULT_PROMO_NUMBERS
+  if (!MARKETING_FILTERS[p.marketing.filter]) p.marketing.filter = DEFAULT_PREFS.marketing.filter
+  delete (p.marketing as { mode?: unknown }).mode // was Stats cards / App promos, one or the other
   if (!CARD_SIZES[p.marketing.cardSize]) p.marketing.cardSize = DEFAULT_PREFS.marketing.cardSize
   // Loved By used to quote reviews: its picks move to the Reviews card, and it's the map alone now.
   p.marketing.cards = Object.fromEntries(Object.entries(p.marketing.cards).map(([app, cards]) => {

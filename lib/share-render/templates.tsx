@@ -2,6 +2,7 @@
 // All share the dashboard's look (colours, card borders, header) with the Overview card.
 
 import type { MapShare, MilestoneShare, RatingShare, ReachShare, ReviewShare } from '@/lib/share';
+import type { RatingPanelId, StatsMilestoneId, StatsTileId } from '@/lib/prefs';
 import {
   AppIcon, CountryCode, DottedWorld, FORMATS, Format, Header, Icon, STAR_COLOR, Stars, Theme, WORLD_H, WORLD_W, WorldPin, fmtCompact, fmtNumber,
 } from './kit';
@@ -221,7 +222,9 @@ export function MapCard({ data, icons, format, theme }: { data: MapShare; icons:
 
 // --- Rating -----------------------------------------------------------------------------
 
-export function RatingCard({ data, icons, format, theme }: { data: RatingShare; icons: Icons; format: Format; theme: Theme }) {
+export function RatingCard({ data, icons, format, theme, panel = 'breakdown', storefronts = false }: { data: RatingShare; icons: Icons; format: Format; theme: Theme; panel?: RatingPanelId; storefronts?: boolean }) {
+  const showBreakdown = panel === 'breakdown' || panel === 'both';
+  const showTop = panel === 'storefronts' || panel === 'both';
   const { tall, cardPad, headerH } = layout(format);
   const rows = tall ? 5 : 3;
   const rowH = tall ? 62 : 54;
@@ -241,7 +244,7 @@ export function RatingCard({ data, icons, format, theme }: { data: RatingShare; 
               <Stars rating={data.rating} size={tall ? 84 : 72} gap={12} theme={theme} />
             </div>
             <div style={{ display: 'flex', marginTop: tall ? 32 : 26, fontSize: tall ? 32 : 28, color: theme.muted }}>
-              {fmtNumber(data.ratingCount)} rating{data.ratingCount === 1 ? '' : 's'} · {data.storefronts} storefront{data.storefronts === 1 ? '' : 's'}
+              {fmtNumber(data.ratingCount)} rating{data.ratingCount === 1 ? '' : 's'}{storefronts ? ` · ${data.storefronts} storefront${data.storefronts === 1 ? '' : 's'}` : ''}
             </div>
           </div>
         ) : (
@@ -249,7 +252,7 @@ export function RatingCard({ data, icons, format, theme }: { data: RatingShare; 
         )}
       </div>
 
-      {data.reviewCount > 0 && (
+      {showBreakdown && data.reviewCount > 0 && (
         <div style={{ ...cardStyle(theme), flexDirection: 'column', padding: cardPad, gap: tall ? 16 : 12 }}>
           <CardTitle theme={theme} tall={tall} aside={`${fmtNumber(data.reviewCount)} written reviews`}>Review breakdown</CardTitle>
           {data.distribution.map((d) => (
@@ -267,7 +270,7 @@ export function RatingCard({ data, icons, format, theme }: { data: RatingShare; 
         </div>
       )}
 
-      {top.length > 0 && (
+      {showTop && top.length > 0 && (
         <div style={{ ...cardStyle(theme), flexDirection: 'column', padding: cardPad }}>
           <CardTitle theme={theme} tall={tall} aside="Most ratings">Top storefronts</CardTitle>
           {top.map((c) => (
@@ -289,7 +292,7 @@ export function RatingCard({ data, icons, format, theme }: { data: RatingShare; 
 
 // --- Review spotlight -------------------------------------------------------------------
 
-export function ReviewCard({ data, icons, reviewAppIcon, format, theme }: { data: ReviewShare; icons: Icons; reviewAppIcon: string | null; format: Format; theme: Theme }) {
+export function ReviewCard({ data, icons, reviewAppIcon, format, theme, country = false }: { data: ReviewShare; icons: Icons; reviewAppIcon: string | null; format: Format; theme: Theme; country?: boolean }) {
   const { tall, cardPad, headerH } = layout(format);
   const r = data.review;
   return (
@@ -315,7 +318,7 @@ export function ReviewCard({ data, icons, reviewAppIcon, format, theme }: { data
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', fontSize: 28, fontWeight: 600 }}>{r.reviewer}</div>
                 <div style={{ display: 'flex', fontSize: 23, color: theme.muted }}>
-                  {[icons.length > 1 ? r.appName : null, r.country, r.date].filter(Boolean).join(' · ')}
+                  {[icons.length > 1 ? r.appName : null, country ? r.country : null, r.date].filter(Boolean).join(' · ')}
                 </div>
               </div>
             </div>
@@ -340,31 +343,73 @@ export function ReviewCard({ data, icons, reviewAppIcon, format, theme }: { data
 
 // --- Milestone --------------------------------------------------------------------------
 
-export function MilestoneCard({ data, icons, format, theme }: { data: MilestoneShare; icons: Icons; format: Format; theme: Theme }) {
+export interface MilestoneOptions {
+  celebrate: StatsMilestoneId;
+  tiles: StatsTileId[];
+  eyebrow?: string;
+  label?: string;
+}
+
+/** Whole years (or months, under a year) since a date. */
+function since(date: string | null): { n: number; unit: string } | null {
+  if (!date) return null;
+  const d = new Date(`${date}T00:00:00Z`);
+  const now = new Date();
+  const months = (now.getUTCFullYear() - d.getUTCFullYear()) * 12 + now.getUTCMonth() - d.getUTCMonth() - (now.getUTCDate() < d.getUTCDate() ? 1 : 0);
+  if (Number.isNaN(months) || months < 1) return null;
+  return months >= 12 ? { n: Math.floor(months / 12), unit: Math.floor(months / 12) === 1 ? 'year' : 'years' } : { n: months, unit: months === 1 ? 'month' : 'months' };
+}
+
+export function MilestoneCard({ data, icons, format, theme, o }: { data: MilestoneShare; icons: Icons; format: Format; theme: Theme; o: MilestoneOptions }) {
   const { tall, inner, cardPad, headerH } = layout(format);
-  const tiles = [
-    { label: 'Countries reached', value: `${data.countries}`, sub: `of ${data.totalCountries} storefronts` },
-    data.rating != null ? { label: 'Average rating', value: data.rating.toFixed(2), sub: `${fmtCompact(data.ratingCount)} ratings`, star: true } : null,
-    data.since ? { label: data.apps > 1 ? 'Apps' : 'On the App Store', value: data.apps > 1 ? `${data.apps}` : `since ${data.since}`, sub: data.apps > 1 ? `since ${data.since}` : '' } : null,
-  ].filter(Boolean) as { label: string; value: string; sub: string; star?: boolean }[];
-  const tileW = (inner - 18 * (tiles.length - 1)) / tiles.length;
+  // The big number: what was picked, else first-time downloads when the app hasn't got there yet.
+  const age = since(data.firstDate);
+  const pow = (n: number) => (n >= 100 ? 10 ** (Math.floor(Math.log10(n)) - 1) : 1);
+  const figures: Record<StatsMilestoneId, { value: string; caption: string; star?: boolean } | null> = {
+    downloads: { value: `${fmtNumber(data.milestone)}+`, caption: 'first-time downloads' },
+    ratings: data.ratingCount >= 10 ? { value: `${fmtNumber(Math.floor(data.ratingCount / pow(data.ratingCount)) * pow(data.ratingCount))}+`, caption: 'ratings on the App Store' } : null,
+    rating: data.rating != null && data.ratingCount >= 3 ? { value: data.rating.toFixed(2), caption: `average from ${fmtCompact(data.ratingCount)} ratings`, star: true } : null,
+    years: age ? { value: String(age.n), caption: `${age.unit} on the App Store` } : null,
+    apps: data.apps > 1 ? { value: String(data.apps), caption: 'apps on the App Store' } : null,
+    countries: data.countries > 1 ? { value: String(data.countries), caption: `countries reached of ${data.totalCountries}` } : null,
+  };
+  const big = figures[o.celebrate] ?? figures.downloads!;
+  const bigSize = Math.min(big.value.length >= 7 ? (tall ? 200 : 170) : tall ? 240 : 210, Math.floor((inner - cardPad * 2) / (big.value.length * 0.62 + (big.star ? 0.9 : 0))));
+  const tileOf: Record<StatsTileId, { label: string; value: string; sub: string; star?: boolean } | null> = {
+    rating: data.rating != null ? { label: 'Average rating', value: data.rating.toFixed(2), sub: `${fmtCompact(data.ratingCount)} ratings`, star: true } : null,
+    downloads: { label: 'First-time downloads', value: fmtNumber(data.downloads), sub: 'all time' },
+    ratings: data.ratingCount > 0 ? { label: 'Ratings', value: fmtNumber(data.ratingCount), sub: 'on the App Store' } : null,
+    since: data.since ? { label: 'On the App Store', value: `since ${data.since}`, sub: '' } : null,
+    apps: { label: 'Apps', value: `${data.apps}`, sub: data.since ? `since ${data.since}` : '' },
+    countries: { label: 'Countries reached', value: `${data.countries}`, sub: `of ${data.totalCountries} storefronts` },
+  };
+  const tiles = o.tiles.map((t) => tileOf[t]).filter(Boolean) as { label: string; value: string; sub: string; star?: boolean }[];
+  const tileW = (inner - 18 * (tiles.length - 1)) / Math.max(1, tiles.length);
+  const starSvg = (size: number) => (
+    <svg width={size} height={size} viewBox="0 0 24 24">
+      <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" fill={STAR_COLOR} />
+    </svg>
+  );
 
   return (
     <Frame format={format} theme={theme}>
       <Header icons={icons} title={data.title} subtitle="All time" size={headerH} theme={theme} />
 
       <div style={{ ...cardStyle(theme), flex: 1, position: 'relative', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        {/* Faint world map behind the number */}
-        <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: tall ? 60 : 30, justifyContent: 'center', opacity: 0.55 }}>
-          <DottedWorld width={inner - cardPad * 2} pins={[]} theme={theme} />
-        </div>
+        {/* Faint world map behind the number, when it's about countries */}
+        {o.celebrate === 'countries' && (
+          <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: tall ? 60 : 30, justifyContent: 'center', opacity: 0.55 }}>
+            <DottedWorld width={inner - cardPad * 2} pins={[]} theme={theme} />
+          </div>
+        )}
         <div style={{ display: 'flex', padding: '10px 26px', borderRadius: 999, border: `2px solid ${theme.chart}`, color: theme.chart, fontSize: 24, fontWeight: 600, letterSpacing: 3 }}>
-          MILESTONE
+          {(o.eyebrow || 'MILESTONE').toUpperCase()}
         </div>
-        <div style={{ display: 'flex', marginTop: tall ? 40 : 30, fontSize: data.milestone >= 100000 ? (tall ? 200 : 170) : tall ? 240 : 210, fontWeight: 800, letterSpacing: -10, lineHeight: 1 }}>
-          {fmtNumber(data.milestone)}+
+        <div style={{ display: 'flex', alignItems: 'center', gap: bigSize * 0.06, marginTop: tall ? 40 : 30, fontSize: bigSize, fontWeight: 800, letterSpacing: -bigSize * 0.045, lineHeight: 1 }}>
+          {big.value}
+          {big.star && starSvg(Math.round(bigSize * 0.7))}
         </div>
-        <div style={{ display: 'flex', marginTop: tall ? 28 : 20, fontSize: tall ? 40 : 36, color: theme.muted }}>first-time downloads</div>
+        <div style={{ display: 'flex', marginTop: tall ? 28 : 20, fontSize: tall ? 40 : 36, color: theme.muted }}>{o.label || big.caption}</div>
       </div>
 
       <div style={{ display: 'flex', gap: 18 }}>

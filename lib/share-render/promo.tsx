@@ -4,7 +4,7 @@
 // colour, and their wording can be overridden.
 
 import type { PromoFormatId, PromoNumberId, PromoStyleId, PromoTemplateId, PromoTypeId } from '@/lib/prefs';
-import { pickMilestone, roundedPlus, type MilestoneFacts, type MilestoneId } from '@/lib/milestones';
+import { badgeOf, milestoneOf, pickMilestone, roundedPlus, type BadgeFigure, type BadgeId, type MilestoneFacts, type MilestoneId } from '@/lib/milestones';
 import { defaultCopy, defaultHighlight, featureList, noteBullets, numberLine, type PromoData } from '@/lib/marketing';
 import { DottedWorld, Icon, STAR_PATH, STAR_COLOR, WORLD_H, WORLD_W, fmtCompact, fmtDay } from './kit';
 import { TERRITORIES, TERRITORY_BY_CODE } from '@/lib/territories';
@@ -34,7 +34,8 @@ export interface PromoOptions {
   eyebrow?: string;    // the small capitals line, in place of the template's own
   figure?: string;     // the big number, in place of the one worked out (Big Number, Milestone, Top Rated)
   figureLabel?: string; // the words under it (Milestone, Top Rated)
-  milestone?: MilestoneId; // Milestone: what it celebrates
+  milestone?: MilestoneId; // Milestone: what it celebrates; Big Number / Top Rated: what the figure shows
+  badges?: BadgeId[];  // the card's own badges, in order (else Rating + Numbers)
   quotes?: number[];   // Reviews: which of data.quotes, the first in front
   reviewCount?: 1 | 3; // Reviews: one review, or three fanned out
   review?: string;     // Review Highlight / Quote Hook: the review's id (else the default one)
@@ -543,6 +544,13 @@ const shows = (o: PromoOptions, n: PromoNumberId) => o.numbers.includes(n);
 const dlShown = (data: PromoData, o: PromoOptions) => (shows(o, 'downloads') ? downloadsLabel(data.downloads) : null);
 const countriesShown = (data: PromoData, o: PromoOptions) => shows(o, 'countries') && data.countries > 1;
 
+/** The card's own badges, when it picked some (those the app has figures for). */
+function ownBadges(data: PromoData, o: PromoOptions): BadgeFigure[] | null {
+  if (!o.badges?.length) return null;
+  const f = { ...milestoneFacts(data), price: data.listing?.price || null, genre: data.listing?.genre ?? null };
+  return o.badges.map((id) => badgeOf(id, f)).filter((b): b is BadgeFigure => !!b);
+}
+
 export const milestoneFacts = (data: PromoData): MilestoneFacts => ({
   downloads: data.downloads,
   rating: data.rating,
@@ -554,6 +562,15 @@ export const milestoneFacts = (data: PromoData): MilestoneFacts => ({
 });
 
 function StatChips({ data, p, o, size, center = false }: { data: PromoData; p: Palette; o: PromoOptions; size: number; center?: boolean }) {
+  const own = ownBadges(data, o);
+  if (own) {
+    if (!own.length) return null;
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: size * 0.5, justifyContent: center ? 'center' : 'flex-start' }}>
+        {own.map((b) => <Chip key={b.id} p={p} size={size}>{b.stars != null && <StarGlyph size={size * 1.05} />}{b.chip}</Chip>)}
+      </div>
+    );
+  }
   const dl = dlShown(data, o);
   const chips: React.ReactNode[] = [];
   if (o.showRating && data.rating != null && data.ratingCount > 0) chips.push(<Chip key="r" p={p} size={size}><StarGlyph size={size * 1.05} />{data.rating.toFixed(1)}</Chip>);
@@ -596,6 +613,7 @@ function LaurelBranch({ height, color, mirror = false }: { height: number; color
 
 /** True when the app has any number Proof would show. */
 const hasProof = (data: PromoData, o: PromoOptions) =>
+  ownBadges(data, o)?.length ? true : o.badges?.length ? false :
   (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) || !!dlShown(data, o) || countriesShown(data, o);
 
 /**
@@ -604,12 +622,20 @@ const hasProof = (data: PromoData, o: PromoOptions) =>
  */
 function Proof({ data, o, p, size, center = false, max = 3 }: { data: PromoData; o: PromoOptions; p: Palette; size: number; center?: boolean; max?: number }) {
   const items: { top: string; bottom: React.ReactNode }[] = [];
-  if (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) {
+  const own = ownBadges(data, o);
+  if (own) {
+    for (const b of own) {
+      items.push({
+        top: b.value,
+        bottom: b.stars != null ? <StarRow rating={b.stars} size={Math.round(size * 0.36)} gap={Math.max(1, Math.round(size * 0.04))} empty={p.border} /> : b.label,
+      });
+    }
+  } else if (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) {
     items.push({ top: data.rating.toFixed(1), bottom: <StarRow rating={data.rating} size={Math.round(size * 0.36)} gap={Math.max(1, Math.round(size * 0.04))} empty={p.border} /> });
   }
-  const dl = dlShown(data, o);
+  const dl = own ? null : dlShown(data, o);
   if (dl) items.push({ top: dl, bottom: 'downloads' });
-  if (countriesShown(data, o)) items.push({ top: String(data.countries), bottom: 'countries' });
+  if (!own && countriesShown(data, o)) items.push({ top: String(data.countries), bottom: 'countries' });
   if (!items.length) return null;
   const laurel = Math.round(size * 1.75);
   return (
@@ -939,9 +965,14 @@ function Cascade({ data, images, o, p }: Props) {
   );
 }
 
+type NumberKind = Parameters<typeof numberLine>[1];
+
 /** The number Big Number shows: the card's own, else downloads, else countries (when shown), else the rating. */
-export function bigNumber(data: PromoData, o: PromoOptions): { value: string; kind: 'downloads' | 'countries' | 'rating' | 'custom' } | null {
+export function bigNumber(data: PromoData, o: PromoOptions): { value: string; kind: NumberKind } | null {
   if (o.figure) return { value: o.figure, kind: 'custom' };
+  // A picked figure, when the app has it.
+  const picked = o.milestone && o.milestone !== 'auto' ? milestoneOf(o.milestone, milestoneFacts(data)) : null;
+  if (picked) return { value: picked.value, kind: picked.id === 'anniversary' ? `anniversary:${picked.label}` as NumberKind : picked.id };
   const dl = dlShown(data, o);
   if (dl) return { value: dl, kind: 'downloads' };
   if (countriesShown(data, o)) return { value: String(data.countries), kind: 'countries' };
@@ -1032,7 +1063,7 @@ function QuoteHook(props: Props) {
   const headSize = Math.round(len > 150 ? base * 0.62 : len > 110 ? base * 0.74 : len > 70 ? base * 0.86 : base);
   const starSize = f.square ? 40 : f.tall ? 56 : 48;
   const attrSize = f.square ? 28 : f.tall ? 38 : 32;
-  const country = q.country ? TERRITORY_BY_CODE[q.country]?.name ?? q.country : null;
+  const country = shows(o, 'countries') && q.country ? TERRITORY_BY_CODE[q.country]?.name ?? q.country : null;
   const body = (
     <div style={{ display: 'flex', flexDirection: 'column', width: f.colW, gap: f.gap * 0.8 }}>
       <Part id="extra" p={p}><StarRow rating={q.rating} size={starSize} gap={Math.round(starSize * 0.16)} empty={p.border} /></Part>
@@ -1441,7 +1472,7 @@ function Highlight({ data, images, o, p }: Props) {
   const markSize = square ? 96 : tall ? 150 : landscape ? 110 : 120;
   const starSize = square ? 40 : tall ? 58 : 48;
   const attrSize = square ? 28 : tall ? 38 : 32;
-  const country = review.country ? TERRITORY_BY_CODE[review.country]?.name ?? review.country : null;
+  const country = shows(o, 'countries') && review.country ? TERRITORY_BY_CODE[review.country]?.name ?? review.country : null;
   // The title goes in when it says something the text doesn't start with.
   const title = review.title && !review.body.toLowerCase().startsWith(review.title.toLowerCase().replace(/[.!…]+$/, '')) ? review.title : '';
   const headSize = square ? 64 : tall ? 92 : 76;
@@ -1603,10 +1634,19 @@ function Store({ data, images, o, p }: Props) {
   const hasRating = o.showRating && data.rating != null && data.ratingCount > 0;
   // The info strip under the title, as on the App Store.
   const facts: { top: string; value: React.ReactNode; bottom: React.ReactNode }[] = [];
-  if (hasRating) facts.push({ top: `${fmtCompact(data.ratingCount)} RATINGS`, value: data.rating!.toFixed(1), bottom: <StarRow rating={data.rating!} size={Math.round(22 * u)} gap={3} empty={paper.empty} /> });
-  if (dl) facts.push({ top: 'DOWNLOADS', value: dl, bottom: 'worldwide' });
-  if (countriesShown(data, o)) facts.push({ top: 'COUNTRIES', value: String(data.countries), bottom: `of ${data.storefronts}` });
-  if (data.listing?.genre && facts.length < (square ? 3 : 4)) facts.push({ top: 'CATEGORY', value: <Icon name="bag" size={Math.round(40 * u)} color={paper.muted} />, bottom: data.listing.genre });
+  const own = ownBadges(data, o);
+  if (own) {
+    // The card's own badges, as the App Store shows its info strip.
+    for (const b of own) {
+      if (b.id === 'rating') facts.push({ top: `${fmtCompact(data.ratingCount)} RATINGS`, value: b.value, bottom: <StarRow rating={b.stars!} size={Math.round(22 * u)} gap={3} empty={paper.empty} /> });
+      else if (b.id === 'category') facts.push({ top: 'CATEGORY', value: <Icon name="bag" size={Math.round(40 * u)} color={paper.muted} />, bottom: b.value });
+      else facts.push({ top: b.label.toUpperCase(), value: b.value, bottom: '' });
+    }
+  }
+  if (!own && hasRating) facts.push({ top: `${fmtCompact(data.ratingCount)} RATINGS`, value: data.rating!.toFixed(1), bottom: <StarRow rating={data.rating!} size={Math.round(22 * u)} gap={3} empty={paper.empty} /> });
+  if (!own && dl) facts.push({ top: 'DOWNLOADS', value: dl, bottom: 'worldwide' });
+  if (!own && countriesShown(data, o)) facts.push({ top: 'COUNTRIES', value: String(data.countries), bottom: `of ${data.storefronts}` });
+  if (!own && data.listing?.genre && facts.length < (square ? 3 : 4)) facts.push({ top: 'CATEGORY', value: <Icon name="bag" size={Math.round(40 * u)} color={paper.muted} />, bottom: data.listing.genre });
   const shown = facts.slice(0, square ? 3 : 4);
   const count = tall ? 2 : 3;
   const shots = images.screenshots.slice(0, count);
@@ -1737,10 +1777,13 @@ function Rated({ data, images, o, p }: Props) {
   const dl = dlShown(data, o);
   const wreath = landscape ? 760 : square ? 520 : tall ? 820 : 640;
   const num = wreath * 0.27;
-  const middle = o.figure ? (
+  const pickedFig = !o.figure && o.milestone && o.milestone !== 'auto' && o.milestone !== 'rating' ? milestoneOf(o.milestone, milestoneFacts(data)) : null;
+  const typed = o.figure ?? pickedFig?.value;
+  const typedLabel = o.figureLabel ?? (pickedFig ? pickedFig.label.toLowerCase() : undefined);
+  const middle = typed ? (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: wreath * 0.02 }}>
-      <div style={{ display: 'flex', fontSize: Math.min(num * 0.9, (wreath * 0.62) / (o.figure.length * 0.6)), fontWeight: 800, letterSpacing: -num * 0.04, lineHeight: 1, alignItems: 'center' }}>{figureText(o.figure, Math.min(num * 0.9, (wreath * 0.62) / (o.figure.length * 0.6)))}</div>
-      {o.figureLabel && <div style={{ display: 'flex', fontSize: wreath * 0.045, color: p.muted }}>{o.figureLabel}</div>}
+      <div style={{ display: 'flex', fontSize: Math.min(num * 0.9, (wreath * 0.62) / (typed.length * 0.6)), fontWeight: 800, letterSpacing: -num * 0.04, lineHeight: 1, alignItems: 'center' }}>{figureText(typed, Math.min(num * 0.9, (wreath * 0.62) / (typed.length * 0.6)))}</div>
+      {typedLabel && <div style={{ display: 'flex', fontSize: wreath * 0.045, color: p.muted }}>{typedLabel}</div>}
     </div>
   ) : hasRating ? (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: wreath * 0.02 }}>

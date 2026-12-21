@@ -370,6 +370,7 @@ export interface MilestoneShare extends Base {
   rating: number | null;
   ratingCount: number;
   since: string | null;
+  firstDate: string | null; // YYYY-MM-DD of the first data
   apps: number;
 }
 
@@ -391,6 +392,7 @@ export function milestoneShare(appId: string | undefined): MilestoneShare | null
     rating: store.rating,
     ratingCount: store.rating_count,
     since: first ? first.slice(0, 4) : null,
+    firstDate: first ? first.slice(0, 10) : null,
     apps: appId ? 1 : (listApps() as any[]).filter((a) => !a.hidden).length,
   };
 }

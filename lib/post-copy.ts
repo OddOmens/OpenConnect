@@ -3,7 +3,7 @@
 // page can redo it as the card's wording changes; the facts come from /api/marketing/promo.
 
 import type { PromoNumberId, PromoTemplateId } from './prefs'
-import { pickMilestone, type MilestoneFacts, type MilestoneId } from './milestones'
+import { milestoneOf, pickMilestone, type MilestoneFacts, type MilestoneId } from './milestones'
 
 export interface PostFacts {
   name: string
@@ -116,7 +116,8 @@ export function postCopy(t: PromoTemplateId, f: PostFacts, card: PostCard): Post
       break
     case 'number': {
       // The same figure the card shows (see bigNumber in share-render/promo.tsx).
-      const fig = card.figure ?? downloads ?? (countries ? String(countries) : f.rating != null && f.ratingCount >= 3 ? `${f.rating.toFixed(1)}★` : '')
+      const picked = card.milestone && card.milestone !== 'auto' ? milestoneOf(card.milestone, f.milestone) : null
+      const fig = card.figure ?? picked?.value ?? downloads ?? (countries ? String(countries) : f.rating != null && f.ratingCount >= 3 ? `${f.rating.toFixed(1)}★` : '')
       const line = `${fig} ${head}`.trim()
       caption = [sentence(line), countries && downloads ? `From ${countries} countries.` : '', 'Thank you to everyone using it.', link].filter(Boolean).join('\n\n')
       short = `${sentence(line)} Thank you!`

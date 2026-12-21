@@ -1,4 +1,5 @@
 // Client-safe types and defaults for dashboard customization and sync options.
+import type { MilestoneId } from './milestones'
 
 export const SECTIONS = {
   kpis: 'Key Metrics',
@@ -213,6 +214,10 @@ export type ShareHeroId = keyof typeof SHARE_HEROES
 export const PROMO_TEMPLATES = {
   launch: 'Launch',
   hook: 'Hook',
+  spotlight: 'Spotlight',
+  cascade: 'Cascade',
+  number: 'Big Number',
+  quote: 'Quote Hook',
   update: "What's New",
   screens: 'Screenshots',
   feature: 'Features',
@@ -242,6 +247,16 @@ export const PROMO_TYPES = {
   serif: 'Serif',
 } as const
 export type PromoTypeId = keyof typeof PROMO_TYPES
+
+// The figures a promo card may show beside the rating (chips, laurels, the App Store page's strip,
+// the big number). Countries is off unless turned on.
+export const PROMO_NUMBERS = {
+  downloads: 'Downloads',
+  countries: 'Countries',
+  price: 'Price',
+} as const
+export type PromoNumberId = keyof typeof PROMO_NUMBERS
+export const DEFAULT_PROMO_NUMBERS: PromoNumberId[] = ['downloads', 'price']
 export type PromoStyleId = keyof typeof PROMO_STYLES
 
 export const PROMO_FORMATS = {
@@ -261,10 +276,15 @@ export interface PromoCardSettings {
   frameColor?: string
   showBadge?: boolean
   showRating?: boolean
+  numbers?: Partial<Record<PromoNumberId, boolean>> // each one on or off for this card; unset = all cards
   headline?: string
   tagline?: string
   cta?: string
   notes?: string
+  eyebrow?: string             // the small capitals line (NEW ON THE APP STORE, WHAT'S NEW, MILESTONE)
+  figure?: string              // the big number (Big Number, Milestone, Top Rated), e.g. "10K+"
+  figureLabel?: string         // the words under it (Milestone, Top Rated)
+  milestone?: MilestoneId      // Milestone: what it celebrates (unset = automatic)
   shots?: string[]             // this card's screenshots, in order
   quotes?: number[]            // Reviews: which reviews, the first in front
   reviewCount?: ReviewCount    // Reviews: one review, or three fanned out
@@ -346,6 +366,7 @@ export interface UiPrefs {
     format: PromoFormatId
     showBadge: boolean           // "Download on the App Store" button
     showRating: boolean
+    numbers: PromoNumberId[]     // figures shown beside the rating (see PROMO_NUMBERS)
     frameColor: string           // iPhone frame, #rrggbb
     shots: Record<string, string[]> // picked screenshots per app, in order ("s:<studio slide>", "a:<App Store n>")
     // Text for every card of an app; empty means each template's own wording.
@@ -399,6 +420,7 @@ export const DEFAULT_PREFS: UiPrefs = {
     format: '4x5',
     showBadge: true,
     showRating: true,
+    numbers: DEFAULT_PROMO_NUMBERS,
     frameColor: '#2c2c30',
     shots: {},
     copy: {},
@@ -436,6 +458,7 @@ export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs 
   if (!PROMO_TYPES[p.marketing.type]) p.marketing.type = DEFAULT_PREFS.marketing.type
   if (p.marketing.accent !== AUTO_ACCENT && !/^#[0-9a-f]{6}$/i.test(p.marketing.accent)) p.marketing.accent = DEFAULT_PREFS.marketing.accent
   if (!/^#[0-9a-f]{6}$/i.test(p.marketing.frameColor)) p.marketing.frameColor = DEFAULT_PREFS.marketing.frameColor
+  p.marketing.numbers = Array.isArray(p.marketing.numbers) ? p.marketing.numbers.filter((n) => n in PROMO_NUMBERS) : DEFAULT_PROMO_NUMBERS
   if (!CARD_SIZES[p.marketing.cardSize]) p.marketing.cardSize = DEFAULT_PREFS.marketing.cardSize
   // Loved By used to quote reviews: its picks move to the Reviews card, and it's the map alone now.
   p.marketing.cards = Object.fromEntries(Object.entries(p.marketing.cards).map(([app, cards]) => {

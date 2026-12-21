@@ -13,15 +13,17 @@ import {
 import { FORMATS, Format, THEMES, Theme, inlineIcon, inlineLargeIcon } from './kit';
 import { OverviewCard } from './overview';
 import { MapCard, MilestoneCard, RatingCard, ReachCard, ReviewCard } from './templates';
-import { PromoCard, PROMO_SIZES, PromoOptions } from './promo';
+import { LAYERS, PromoCard, PROMO_SIZES, PromoOptions } from './promo';
+import { ANIMATED, encodeVideo } from './video';
 import { drawCard } from './pool';
+import { MILESTONES, type MilestoneId } from '@/lib/milestones';
 import { backdrop, grain, iconAccent } from './backdrop';
 import { RENDER_VERSION } from './version';
 import { listing, promoData } from '@/lib/marketing';
 import { PREVIEW_SHOT_WIDTH, promoScreens, promoShots, promoVersion, SHOT_WIDTH, statsVersion } from '@/lib/promo-screens';
 import { prune, readCached, writeCached } from '@/lib/disk-cache';
 import {
-  AUTO_ACCENT, PROMO_FORMATS, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId, SHARE_HEROES, SHARE_STATS, ShareHeroId, ShareStatId,
+  AUTO_ACCENT, DEFAULT_PROMO_NUMBERS, PROMO_FORMATS, PROMO_NUMBERS, PromoNumberId, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId, SHARE_HEROES, SHARE_STATS, ShareHeroId, ShareStatId,
 } from '@/lib/prefs';
 
 // --- Rendered PNG cache -------------------------------------------------------------
@@ -165,9 +167,10 @@ export type CardResult =
 const text = (v: string | null, max: number) => (v == null ? undefined : v.slice(0, max));
 const etagOf = (key: string) => `"${crypto.createHash('sha1').update(key).digest('hex').slice(0, 20)}"`;
 
-async function promoCard(q: URLSearchParams, template: PromoTemplateId): Promise<CardResult> {
+/** A promo card's options, screenshots and cache key, from its URL parameters. */
+async function promoRequest(q: URLSearchParams, template: PromoTemplateId) {
   const appId = q.get('app');
-  if (!appId || appId === 'all') return { ok: false, status: 400, message: 'Promo cards are for one app' };
+  if (!appId || appId === 'all') return null;
   // No accent, or 'auto': the colour of the app's icon.
   const accentParam = q.get('accent') ?? AUTO_ACCENT;
   const accent = `#${accentParam}`;
@@ -183,11 +186,19 @@ async function promoCard(q: URLSearchParams, template: PromoTemplateId): Promise
     frameColor: /^#[0-9a-f]{6}$/i.test(`#${q.get('frame')}`) ? `#${q.get('frame')}`.toLowerCase() : '#2c2c30',
     showBadge: q.get('badge') !== '0',
     showRating: q.get('rating') !== '0',
+    // No `nums` (older links, scripts): downloads and price, not countries.
+    numbers: q.has('nums')
+      ? (q.get('nums')!.split(',').filter((n) => n in PROMO_NUMBERS) as PromoNumberId[])
+      : DEFAULT_PROMO_NUMBERS,
     // Empty means "use the template's own wording".
     headline: text(q.get('h'), 120) || undefined,
     tagline: text(q.get('sub'), 240) || undefined,
     cta: text(q.get('cta'), 40) || undefined,
     notes: text(q.get('notes'), 1200) || undefined,
+    eyebrow: text(q.get('eb'), 60) || undefined,
+    figure: text(q.get('fig'), 12) || undefined,
+    figureLabel: text(q.get('figl'), 60) || undefined,
+    milestone: q.get('ms') && q.get('ms')! in MILESTONES ? (q.get('ms') as MilestoneId) : undefined,
     reviewCount: q.get('n') === '1' ? 1 : 3,
     quotes: (q.get('quotes') ?? '').split(',').filter((v) => /^\d{1,2}$/.test(v)).map(Number).slice(0, 3),
     review: /^[\w.-]{1,80}$/.test(q.get('review') ?? '') ? q.get('review')! : undefined,
@@ -201,18 +212,74 @@ async function promoCard(q: URLSearchParams, template: PromoTemplateId): Promise
   const l = await listing(appId);
   const key = [RENDER_VERSION, 'promo', shareDataVersion(), l?.version, l?.versionDate, appId, shots.key, scale, ...Object.values(o)].join('|');
   const current = q.get('v') === (await promoVersion(appId));
+  /** The card's pieces, ready to draw (null: the app is gone). */
+  const load = async () => {
+    const [data, screenshots] = await Promise.all([promoData(appId), shots.load()]);
+    if (!data) return null;
+    const icon = await inlineLargeIcon(data.icon);
+    const { width, height } = PROMO_SIZES[o.format];
+    return { data, images: { icon, screenshots, backdrop: backdrop(o.style, o.accent, width, height), grain: grain(o.format, width, height) } };
+  };
+  return { appId, o, scale, key, current, load };
+}
+
+async function promoCard(q: URLSearchParams, template: PromoTemplateId): Promise<CardResult> {
+  const r = await promoRequest(q, template);
+  if (!r) return { ok: false, status: 400, message: 'Promo cards are for one app' };
   return {
-    ok: true, key, etag: etagOf(key), current,
+    ok: true, key: r.key, etag: etagOf(r.key), current: r.current,
     png: () =>
-      cachedPng(key, async () => {
-        const [data, screenshots] = await Promise.all([promoData(appId), shots.load()]);
-        if (!data) return null;
-        const icon = await inlineLargeIcon(data.icon);
-        const { width, height } = PROMO_SIZES[o.format];
-        const images = { icon, screenshots, backdrop: backdrop(o.style, o.accent, width, height), grain: grain(o.format, width, height) };
-        return draw(<PromoCard data={data} images={images} o={o} />, o.format, scale);
+      cachedPng(r.key, async () => {
+        const c = await r.load();
+        return c && draw(<PromoCard data={c.data} images={c.images} o={r.o} />, r.o.format, r.scale);
       }),
   };
+}
+
+// --- Animated promo cards ------------------------------------------------------------------
+
+const DISK_VIDEOS_BYTES = 600 * 1024 * 1024;
+const videoJobs = new Map<string, Promise<Buffer | null>>();
+
+export type VideoResult =
+  | { ok: true; key: string; etag: string; current: boolean; mp4: () => Promise<Buffer | null> }
+  | { ok: false; status: number; message: string };
+
+/** An animated promo card (MP4), from the same URL parameters as the still one. Always full size. */
+export async function videoFor(q: URLSearchParams): Promise<VideoResult> {
+  const t = q.get('t') as PromoTemplateId;
+  if (!ANIMATED.includes(t)) return { ok: false, status: 400, message: `Animated cards: ${ANIMATED.join(', ')}` };
+  const params = new URLSearchParams(q);
+  params.delete('preview');
+  const r = await promoRequest(params, t);
+  if (!r) return { ok: false, status: 400, message: 'Promo cards are for one app' };
+  const key = `video|${r.key}`;
+  const dev = process.env.NODE_ENV === 'development';
+  const mp4 = () => {
+    let job = dev ? undefined : videoJobs.get(key);
+    if (!job) {
+      job = (async () => {
+        const saved = dev ? null : await readCached('videos', key, '.mp4');
+        if (saved) return saved;
+        const c = await r.load();
+        if (!c) return null;
+        const { width, height } = PROMO_SIZES[r.o.format];
+        // Every layer, drawn at once on the worker threads.
+        const layers = await Promise.all(
+          LAYERS.map(async (id) => ({ id, png: await draw(<PromoCard data={c.data} images={c.images} o={{ ...r.o, layer: id }} />, r.o.format, 1) })),
+        );
+        const video = await encodeVideo(layers, width, height);
+        if (!dev) {
+          writeCached('videos', key, video, '.mp4');
+          prune('videos', DISK_VIDEOS_BYTES, 4);
+        }
+        return video;
+      })().finally(() => videoJobs.delete(key));
+      videoJobs.set(key, job);
+    }
+    return job;
+  };
+  return { ok: true, key, etag: etagOf(key), current: r.current, mp4 };
 }
 
 /** The card a request asks for: its key and ETag at once, its PNG when `png()` is called. */

@@ -9,6 +9,7 @@ import type { PromoTemplateId } from './prefs';
 export interface Listing {
   version: string | null;
   versionDate: string | null;    // YYYY-MM-DD of the current version
+  released?: string | null;      // YYYY-MM-DD, first on the App Store (missing from older cached copies)
   releaseNotes: string;
   description: string;
   price: string;                 // "Free", "$2.99"
@@ -74,6 +75,7 @@ async function lookup(appId: string, previous: Listing | null): Promise<Listing 
       result = {
         version: r.version || null,
         versionDate: r.currentVersionReleaseDate ? String(r.currentVersionReleaseDate).slice(0, 10) : null,
+        released: r.releaseDate ? String(r.releaseDate).slice(0, 10) : null,
         releaseNotes: r.releaseNotes || '',
         description: r.description || '',
         price: r.formattedPrice || (r.price === 0 ? 'Free' : ''),
@@ -135,6 +137,24 @@ export function hookLine(description: string): string {
   const words = first.split(' ');
   if (words.length < 4) return first;
   return `${words.slice(0, -2).join(' ')} *${words.slice(-2).join(' ')}*`;
+}
+
+/** Spotlight's line: the description's first feature, when it's short enough to be a headline. */
+function spotlightLine(data: PromoData): string {
+  let first = featureList(data.listing?.description ?? '', 1)[0];
+  if (!first || first.length > 60) return '';
+  // Shouted (ALL CAPS) description lines read better in sentence case on a card.
+  if (first === first.toUpperCase()) first = first.charAt(0) + first.slice(1).toLowerCase();
+  const words = first.replace(/[.:]$/, '').split(' ');
+  return words.length < 3 ? first : `${words.slice(0, -2).join(' ')} *${words.slice(-2).join(' ')}*`;
+}
+
+/** Big Number's words under the figure, for what it counts (see bigNumber in share-render/promo.tsx). */
+export function numberLine(data: { name: string }, kind: 'downloads' | 'countries' | 'rating' | 'custom'): string {
+  if (kind === 'downloads') return `downloads of *${data.name}* and counting`;
+  if (kind === 'countries') return `countries use *${data.name}*`;
+  if (kind === 'rating') return `average rating for *${data.name}*`;
+  return `*${data.name}*`;
 }
 
 /** The first sentence of the description: a ready-made tagline. */
@@ -224,9 +244,13 @@ export function defaultCopy(t: PromoTemplateId, data: PromoData) {
   const headline = {
     launch: `Meet *${data.name}*`,
     hook: hookLine(data.listing?.description ?? '') || `Meet *${data.name}*`,
+    spotlight: spotlightLine(data) || `See *${data.name}*\nup close`,
+    cascade: `*${data.name}*\nat a glance`,
+    number: numberLine(data, data.downloads >= 100 ? 'downloads' : data.rating != null && data.ratingCount >= 3 ? 'rating' : 'custom'),
+    quote: '',
     update: version ? `Version\n*${version}*\nIs Here!` : `*${data.name}* just got better`,
     screens: `See *${data.name}*\nIn Action`,
-    loved: data.countries > 1 ? `Loved In\n*${data.countries} Countries*` : `People Love\n*${data.name}*`,
+    loved: `Loved Around\n*The World*`,
     reviews: `People Love\n*${data.name}*`,
     highlight: '',
     download: `Get *${data.name}*${data.listing?.price === 'Free' ? ' free' : ''}`,
@@ -237,10 +261,10 @@ export function defaultCopy(t: PromoTemplateId, data: PromoData) {
   }[t];
   const description = data.listing?.description ?? '';
   const tagline =
-    t === 'hook'
+    t === 'hook' || t === 'spotlight' || t === 'cascade' || t === 'number' || t === 'quote'
       ? ''
       : t === 'milestone'
-      ? `To everyone using ${data.name}${data.countries > 1 ? ` in ${data.countries} countries` : ''}.`
+      ? `To everyone using ${data.name}.`
       : firstSentence(description);
   // Features lists the description's bullet points; What's New, the release notes.
   const notes = t === 'feature' ? featureList(description).join('\n') : data.listing?.releaseNotes ?? '';

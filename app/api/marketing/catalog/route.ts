@@ -40,7 +40,7 @@ export function GET(request: Request) {
       'GET /api/forecast?app=<id|all>&horizon=30|90|365&currency=USD': 'Projections, conversion funnel, what-if scenarios, next milestone',
       'GET /api/marketing/promo?app=<id>': "One app's promo card material: screenshots, each template's default wording, quotable reviews",
       'GET /api/marketing?app=<id|all>&t=<stats template>&range=30d&format=4x5&theme=dark&hero=first_time&stats=a,b&list=1&pick=0': 'A stats card as PNG',
-      'GET /api/marketing?app=<id>&t=<promo template>&format=4x5&style=aura&accent=auto&type=sans|serif&frame=2c2c30&badge=1&rating=1&h=<headline>&sub=<tagline>&cta=<button>&notes=<release notes>&shots=s:<id>,a:<n>&quotes=0,2&n=1|3&review=<review id>':
+      'GET /api/marketing?app=<id>&t=<promo template>&format=4x5&style=aura&accent=auto&type=sans|serif&frame=2c2c30&badge=1&rating=1&h=<headline>&sub=<tagline>&cta=<button>&notes=<release notes>&nums=downloads,countries,price&eb=<small line>&fig=<big number>&figl=<under it>&ms=downloads|ratings|rating|reviews|countries|anniversary|version&shots=s:<id>,a:<n>&quotes=0,2&n=1|3&review=<review id>':
         'A promo card as PNG. Headlines: \\n breaks lines, *stars* mark the accent words',
     },
   });

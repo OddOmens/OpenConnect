@@ -5,10 +5,10 @@ import Link from 'next/link'
 import { AppFrame } from '@/components/nav/app-frame'
 import { ScreenThumb, type PromoScreens } from './screen-thumb'
 import { PromoCardEditor } from './promo-card-editor'
-import { hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
+import { ANIMATED_TEMPLATES, hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
 import {
-  AlertTriangle, Award, ChevronDown, Download, Globe, Heart, Images, LayoutDashboard, ListChecks, Loader2, Map as MapIcon, Maximize2, MessageSquareQuote, PartyPopper,
-  Megaphone, Quote, RefreshCw, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy,
+  AlertTriangle, Award, ChevronDown, Clapperboard, Download, Globe, Heart, Images, LayoutDashboard, ListChecks, Loader2, Map as MapIcon, Maximize2, MessageSquareQuote, PartyPopper,
+  Crosshair, Hash, Layers, Megaphone, Quote, RefreshCw, TextQuote, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState, Segmented, Toggle } from '@/components/dashboard/section'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  AUTO_ACCENT, CARD_SIZES, CardSizeId, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId,
+  AUTO_ACCENT, CARD_SIZES, CardSizeId, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_NUMBERS, PromoNumberId, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId,
   SHARE_HEROES, SHARE_STATS, SHARE_TEMPLATES, ShareHeroId, ShareStatId, ShareTemplateId, UiPrefs, monthRangeLabel,
 } from '@/lib/prefs'
 import type { App } from '@/components/dashboard/app-selector'
@@ -57,6 +57,10 @@ const TEMPLATE_NOTES: Record<ShareTemplateId, string> = {
 const PROMO_ICONS: Record<PromoTemplateId, React.ElementType> = {
   launch: Rocket,
   hook: Megaphone,
+  spotlight: Crosshair,
+  cascade: Layers,
+  number: Hash,
+  quote: TextQuote,
   update: Sparkles,
   screens: Images,
   loved: Heart,
@@ -612,6 +616,15 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
                 <span className={labelCls}>Show</span>
                 <Toggle active={mk.showBadge} onClick={() => updateMk({ showBadge: !mk.showBadge })}>App Store button</Toggle>
                 <Toggle active={mk.showRating} onClick={() => updateMk({ showRating: !mk.showRating })}>Rating</Toggle>
+                {(Object.keys(PROMO_NUMBERS) as PromoNumberId[]).map((n) => (
+                  <Toggle
+                    key={n}
+                    active={mk.numbers.includes(n)}
+                    onClick={() => updateMk({ numbers: mk.numbers.includes(n) ? mk.numbers.filter((x) => x !== n) : [...mk.numbers, n] })}
+                  >
+                    {PROMO_NUMBERS[n]}
+                  </Toggle>
+                ))}
               </div>
             </div>
             {promoApp && (
@@ -750,6 +763,9 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
                   <span className="flex min-w-0 items-center gap-2 truncate text-sm font-medium">
                     {Icon && <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />}
                     {c.name}
+                    {promo && ANIMATED_TEMPLATES.includes(c.key as PromoTemplateId) && (
+                      <span title="Also comes animated (MP4): open the card" className="text-muted-foreground"><Clapperboard className="h-3.5 w-3.5" /></span>
+                    )}
                     {c.edited && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">Own settings</Badge>}
                   </span>
                   <span className="flex shrink-0 gap-1.5">

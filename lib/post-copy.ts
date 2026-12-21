@@ -2,7 +2,8 @@
 // LinkedIn), a short post that fits X with its link, hashtags and alt text. Pure, so the Marketing
 // page can redo it as the card's wording changes; the facts come from /api/marketing/promo.
 
-import type { PromoTemplateId } from './prefs'
+import type { PromoNumberId, PromoTemplateId } from './prefs'
+import { pickMilestone, type MilestoneFacts, type MilestoneId } from './milestones'
 
 export interface PostFacts {
   name: string
@@ -17,6 +18,18 @@ export interface PostFacts {
   notes: string[]               // release notes, a few
   features: string[]            // from the description, a few
   quote: { body: string; reviewer: string } | null
+  milestone: MilestoneFacts     // what Milestone can celebrate
+}
+
+/** The card's own settings that change its words. */
+export interface PostCard {
+  headline: string
+  tagline: string
+  notes?: string
+  numbers?: PromoNumberId[]     // which figures the card shows (countries only when on)
+  figure?: string               // a typed big number
+  figureLabel?: string
+  milestone?: MilestoneId
 }
 
 export interface PostCopy {
@@ -70,8 +83,11 @@ const freeOrPrice = (f: PostFacts) => (f.price === 'Free' ? 'Free on the App Sto
  * The card's post. `headline`/`tagline`/`notes` are the card's own wording (the defaults when it
  * has none), so the caption opens with the same words the picture does.
  */
-export function postCopy(t: PromoTemplateId, f: PostFacts, card: { headline: string; tagline: string; notes?: string }): PostCopy {
+export function postCopy(t: PromoTemplateId, f: PostFacts, card: PostCard): PostCopy {
   const head = oneLine(card.headline)
+  const nums = card.numbers ?? ['downloads', 'price']
+  const downloads = nums.includes('downloads') ? f.downloads : null
+  const countries = nums.includes('countries') && f.countries > 1 ? f.countries : 0
   const tag = card.tagline ? sentence(oneLine(card.tagline)) : ''
   const link = f.storeUrl ? `${freeOrPrice(f)}: ${f.storeUrl}` : freeOrPrice(f)
   const linkShort = f.storeUrl ?? ''
@@ -93,6 +109,21 @@ export function postCopy(t: PromoTemplateId, f: PostFacts, card: { headline: str
       short = `${f.name}${f.version ? ` ${f.version}` : ''} is out${notes[0] ? `: ${notes[0].replace(/[.:]$/, '')}` : ''}${notes.length > 1 ? ', and more' : ''}.`
       alt = `${f.name}${f.version ? ` version ${f.version}` : ''} release notes: ${notes.join('; ')}.`
       break
+    case 'spotlight':
+      caption = [sentence(head), tag, `${f.name}: ${link}`].filter(Boolean).join('\n\n')
+      short = `${sentence(head)} ${tag}`.trim()
+      alt = `An iPhone showing ${f.name}, with a close-up of its screen, under the words “${head}”.`
+      break
+    case 'number': {
+      // The same figure the card shows (see bigNumber in share-render/promo.tsx).
+      const fig = card.figure ?? downloads ?? (countries ? String(countries) : f.rating != null && f.ratingCount >= 3 ? `${f.rating.toFixed(1)}★` : '')
+      const line = `${fig} ${head}`.trim()
+      caption = [sentence(line), countries && downloads ? `From ${countries} countries.` : '', 'Thank you to everyone using it.', link].filter(Boolean).join('\n\n')
+      short = `${sentence(line)} Thank you!`
+      alt = `A large “${fig}” and the words “${head}”, above iPhones showing ${f.name}.`
+      break
+    }
+    case 'cascade':
     case 'screens':
       caption = [`A look inside ${f.name}.`, tag, features.length ? bullets(features.slice(0, 3)) : '', link].filter(Boolean).join('\n\n')
       short = `A look inside ${f.name}. ${tag}`.trim()
@@ -109,6 +140,7 @@ export function postCopy(t: PromoTemplateId, f: PostFacts, card: { headline: str
       alt = `World map with a dot for each of the ${f.countries} countries ${f.name} has been downloaded in.`
       break
     case 'reviews':
+    case 'quote':
     case 'highlight': {
       const q = f.quote
       caption = [q ? `“${q.body}”\n— ${q.reviewer}` : head, rated, `Reviews like this are why we keep building ${f.name}.`, link].filter(Boolean).join('\n\n')
@@ -121,11 +153,17 @@ export function postCopy(t: PromoTemplateId, f: PostFacts, card: { headline: str
       short = `${f.name}: ${rated || 'loved on the App Store.'}`
       alt = f.rating != null ? `A laurel wreath around ${f.name}'s App Store rating of ${f.rating.toFixed(1)} stars.` : `${f.name} on the App Store.`
       break
-    case 'milestone':
-      caption = [f.downloads ? `${f.downloads} downloads of ${f.name}. Thank you!` : `Thank you for using ${f.name}!`, f.countries > 1 ? `From ${f.countries} countries and counting.` : '', link].filter(Boolean).join('\n\n')
-      short = f.downloads ? `${f.downloads} downloads of ${f.name}. Thank you!` : `Thank you for using ${f.name}!`
-      alt = `Confetti around ${f.downloads ? `“${f.downloads} downloads”` : f.name} and the words “${head}”.`
+    case 'milestone': {
+      // The same milestone the card shows; a typed figure and label are used as typed.
+      const m = pickMilestone(card.milestone, f.milestone, { downloads: !!downloads, countries: !!countries })
+      const label = card.figureLabel ?? (card.figure ? '' : m?.label.toLowerCase() ?? '')
+      const phrase = card.figure ? `${card.figure} ${label}`.trim() : m?.phrase ?? ''
+      const thanks = phrase ? `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} for ${f.name}. Thank you!` : `Thank you for using ${f.name}!`
+      caption = [thanks, tag, countries && m?.id !== 'countries' ? `From ${countries} countries and counting.` : '', link].filter(Boolean).join('\n\n')
+      short = thanks
+      alt = `Confetti around ${phrase ? `“${phrase}”` : f.name} and the words “${head}”.`
       break
+    }
     case 'store':
     case 'download':
       caption = [sentence(head), tag, rated, link].filter(Boolean).join('\n\n')

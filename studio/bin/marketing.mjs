@@ -8,7 +8,8 @@ import path from 'node:path';
 import { ORIGIN } from './remote.mjs';
 
 export const STATS_TEMPLATES = ['overview', 'reach', 'map', 'rating', 'review', 'milestone'];
-export const PROMO_TEMPLATES = ['launch', 'hook', 'update', 'screens', 'feature', 'store', 'loved', 'reviews', 'highlight', 'rated', 'milestone', 'download'];
+export const ANIMATED_TEMPLATES = ['hook', 'launch', 'spotlight', 'cascade', 'number', 'quote'];
+export const PROMO_TEMPLATES = ['launch', 'hook', 'spotlight', 'cascade', 'number', 'quote', 'update', 'screens', 'feature', 'store', 'loved', 'reviews', 'highlight', 'rated', 'milestone', 'download'];
 export const OUT_DIR = path.join(os.homedir(), '.openappshot', 'marketing');
 
 async function get(url, accept = 'application/json') {
@@ -58,7 +59,7 @@ export async function promoMaterial({ app }) {
 
 /**
  * Render a card. Stats templates take range/format(4x5|9x16)/theme/hero/stats/list/pick; promo templates
- * take format(1x1|4x5|9x16|16x9)/style/accent/type/frame/badge/rating/headline/tagline/cta/notes/shots/quotes/reviews/review.
+ * take format(1x1|4x5|9x16|16x9)/style/accent/type/frame/badge/rating/numbers/headline/tagline/eyebrow/figure/figureLabel/milestone/cta/notes/shots/quotes/reviews/review.
  * Saves the full-size PNG and returns its path, plus a smaller preview when asked.
  */
 export async function card(o, { preview = false } = {}) {
@@ -74,15 +75,19 @@ export async function card(o, { preview = false } = {}) {
     ? {
         app, t, format: o.format, style: o.style, accent: hex(o.accent), type: o.type, frame: hex(o.frame), badge: flag(o.badge), rating: flag(o.rating),
         h: o.headline, sub: o.tagline, cta: o.cta, notes: o.notes, shots: list(o.shots), quotes: list(o.quotes), n: o.reviews, review: o.review,
+        nums: list(o.numbers), eb: o.eyebrow, fig: o.figure, figl: o.figureLabel, ms: o.milestone,
       }
     : { app, t, range: o.range, format: o.format, theme: o.theme, hero: o.hero, stats: list(o.stats), list: flag(o.list), pick: o.pick };
-  const png = await get(`/api/marketing?${qs(params)}`, 'image/png');
-  const name = `${app}-${t}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+  // video: the animated MP4 (hook, launch, spotlight, cascade, number, quote) instead of the PNG.
+  const video = !!o.video && promo;
+  if (video && !ANIMATED_TEMPLATES.includes(t)) throw new Error(`Animated cards: ${ANIMATED_TEMPLATES.join(', ')}.`);
+  const png = await get(`/api/marketing${video ? '/video' : ''}?${qs(params)}`, video ? 'video/mp4' : 'image/png');
+  const name = `${app}-${t}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${video ? 'mp4' : 'png'}`;
   const file = path.resolve(String(o.out ?? path.join(OUT_DIR, name)).replace(/^~(?=$|\/)/, os.homedir()));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, png);
   const small = preview ? await get(`/api/marketing?${qs({ ...params, preview: 1 })}`, 'image/png') : null;
-  return { path: file, bytes: png.length, preview: small, url: `${ORIGIN}/api/marketing?${qs(params)}` };
+  return { path: file, bytes: png.length, preview: small, url: `${ORIGIN}/api/marketing${video ? '/video' : ''}?${qs(params)}` };
 }
 
 // ---------- plain-text summaries ----------

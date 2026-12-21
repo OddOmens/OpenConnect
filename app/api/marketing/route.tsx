@@ -15,6 +15,9 @@ export const dynamic = 'force-dynamic';
 //     &badge=1&rating=1&h=<headline>&sub=<tagline>&cta=<button text>&notes=<release notes / features>
 //     &quotes=<review indexes, first in front>&n=1|3 (Reviews)
 //     &review=<review id> (Review Highlight; ids from /api/marketing/promo)
+//     &nums=downloads,countries,price (the figures beside the rating; missing = downloads,price)
+//     &eb=<small capitals line> &fig=<big number> &figl=<words under it> (typed over the worked-out ones)
+//     &ms=downloads|ratings|rating|reviews|countries|anniversary|version (Milestone: what it celebrates)
 // &v=<version> (from /api/marketing/promo, or the page) lets the browser keep the card for good: a
 // card whose data has changed since gets a new version, so a new URL.
 // Drawing happens in lib/share-render/cards.tsx.

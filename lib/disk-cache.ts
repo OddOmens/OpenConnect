@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { dataDir } from './db';
 
-export type CacheKind = 'listings' | 'images' | 'shots' | 'thumbs' | 'cards';
+export type CacheKind = 'listings' | 'images' | 'shots' | 'thumbs' | 'cards' | 'videos';
 
 const root = () => path.join(/*turbopackIgnore: true*/ dataDir(), 'cache', 'marketing');
 const made = new Set<CacheKind>();

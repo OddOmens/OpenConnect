@@ -9,6 +9,7 @@ import fs from 'fs';
 import type { App as StudioApp } from '@studio/shared/types';
 import * as studio from '@studio-server/store';
 import { listApps } from './queries';
+import { milestoneFacts } from './share-render/promo';
 import { defaultCopy, defaultHighlight, featureList, listing, noteBullets, promoData } from './marketing';
 import type { PostFacts } from './post-copy';
 import { iconAccent } from './share-render/backdrop';
@@ -127,6 +128,7 @@ export async function promoInfo(appleId: string) {
     notes: noteBullets(data.listing?.releaseNotes ?? '', 4),
     features: featureList(data.listing?.description ?? '', 4),
     quote: best ? { body: best.body, reviewer: best.reviewer } : null,
+    milestone: milestoneFacts(data),
   };
   // The "Match icon" accent's colour, for the page's swatches.
   const iconAccentColor = iconAccent(await inlineLargeIcon(data.icon));

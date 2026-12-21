@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Download, Loader2, RotateCcw } from 'lucide-react'
+import { Check, Clapperboard, Copy, Download, Image as ImageIcon, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/dashboard/section'
 import {
-  AUTO_ACCENT, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, REVIEW_COUNTS,
+  AUTO_ACCENT, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_NUMBERS, type PromoNumberId, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, REVIEW_COUNTS,
   type PromoCardSettings, type PromoFormatId, type PromoStyleId, type PromoTemplateId, type PromoTypeId, type ReviewCount, type UiPrefs,
 } from '@/lib/prefs'
-import { PROMO_USES, type ResolvedPromo } from '@/lib/promo-settings'
+import { ANIMATED_TEMPLATES, PROMO_USES, videoUrl, type PromoTextKey, type ResolvedPromo } from '@/lib/promo-settings'
+import { MILESTONES, milestoneOf, pickMilestone, type MilestoneId } from '@/lib/milestones'
 import { postCopy } from '@/lib/post-copy'
 import { fmtDate } from '@/lib/format'
 import { TERRITORY_BY_CODE } from '@/lib/territories'
@@ -17,9 +18,12 @@ import { ScreenThumb, type PromoScreens } from './screen-thumb'
 import { inputCls, selectSmCls, textareaCls } from '@/components/ui/field'
 
 type Marketing = UiPrefs['marketing']
-type TextKey = 'headline' | 'tagline' | 'cta' | 'notes'
+type TextKey = PromoTextKey
 
-const TEXT_LABELS: Record<TextKey, string> = { headline: 'Headline', tagline: 'Tagline', cta: 'Button text', notes: 'Release notes' }
+const TEXT_LABELS: Record<TextKey, string> = {
+  headline: 'Headline', tagline: 'Tagline', eyebrow: 'Small line on top', figure: 'Big number', figureLabel: 'Under the number', cta: 'Button text', notes: 'Release notes',
+}
+const TEXT_MAX: Record<TextKey, number> = { headline: 120, tagline: 240, eyebrow: 60, figure: 12, figureLabel: 60, cta: 40, notes: 1200 }
 
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -213,6 +217,12 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
     for (const k of Object.keys(next) as (keyof PromoCardSettings)[]) {
       const v = next[k]
       if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete next[k]
+      else if (k === 'numbers') {
+        // Numbers back on "All cards" are dropped; none left, the setting goes.
+        const n = Object.fromEntries(Object.entries(v as object).filter(([, x]) => x !== undefined))
+        if (Object.keys(n).length) next.numbers = n
+        else delete next.numbers
+      }
     }
     updateMk({ cards: { ...mk.cards, [appId]: { ...mk.cards[appId], [template]: next } } })
   }
@@ -227,6 +237,34 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
   const [shown, setShown] = useState(firstImage ?? url)
   const loading = url !== shown
 
+  // Animated cards: the MP4 plays in place of the picture. The first one takes a few seconds.
+  const animated = ANIMATED_TEMPLATES.includes(template)
+  const [motion, setMotion] = useState(false)
+  const video = videoUrl(url)
+  const [videoReady, setVideoReady] = useState<string | null>(null)
+  const [videoError, setVideoError] = useState(false)
+  const [savingVideo, setSavingVideo] = useState(false)
+  const saveVideo = async () => {
+    if (!window.isSecureContext) {
+      window.open(`${video}&download=1`, '_blank', 'noopener')
+      return
+    }
+    setSavingVideo(true)
+    try {
+      const res = await fetch(video)
+      if (!res.ok) throw new Error(await res.text())
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(await res.blob())
+      a.download = `${appId}-${template}-${resolved.format}.mp4`
+      a.click()
+      URL.revokeObjectURL(a.href)
+    } catch {
+      setVideoError(true)
+    } finally {
+      setSavingVideo(false)
+    }
+  }
+
   // Screenshots: this card's own picks, else the toolbar's.
   const ownShots = own.shots ?? []
   const cardShots = ownShots.length ? ownShots : toolbarShots
@@ -240,11 +278,20 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
 
   const placeholder = (k: TextKey) => {
     // The toolbar's notes are release notes, not a feature list.
-    const fromAll = template === 'feature' && k === 'notes' ? undefined : appCopy[k]
+    const shared = k === 'headline' || k === 'tagline' || k === 'cta' || k === 'notes' ? k : null
+    const fromAll = !shared || (template === 'feature' && k === 'notes') ? undefined : appCopy[shared]
     if (fromAll) return fromAll
-    const own = info?.copy[template]?.[k]
+    const own = shared ? info?.copy[template]?.[shared] : undefined
     if (k === 'cta') return 'Download on the App Store'
+    if (k === 'eyebrow') return template === 'launch' ? 'NEW ON THE APP STORE' : template === 'update' ? `WHAT'S NEW${info?.facts?.version ? ` · ${info.facts.version}` : ''}` : 'MILESTONE'
+    if (k === 'figure' || k === 'figureLabel') {
+      const m = template === 'milestone' && info?.facts ? pickMilestone(resolved.milestone, info.facts.milestone, { downloads: resolved.numbers.includes('downloads'), countries: resolved.numbers.includes('countries') }) : null
+      if (m) return k === 'figure' ? m.value : m.label
+      if (template === 'rated') return k === 'figure' ? 'The rating' : 'e.g. 120 ratings'
+      return k === 'figure' ? 'Worked out from the app' : ''
+    }
     if (template === 'highlight' && k === 'headline') return 'None. Type one to show it above the review'
+    if (template === 'quote' && k === 'headline') return 'The review, in quotes. Type to use your own words'
     return own || (k === 'tagline' ? 'No tagline' : '')
   }
 
@@ -252,9 +299,46 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
     <div className="flex max-h-[90vh] w-[min(95vw,1200px)] flex-col overflow-hidden md:flex-row">
       <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/30 p-4">
         <div className="relative">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shown} alt={`${PROMO_TEMPLATES[template]} card`} className={cn('max-h-[50vh] w-auto max-w-full rounded-md shadow-xs md:max-h-[84vh]', aspect)} />
-          {loading && (
+          {animated && (
+            <Segmented
+              className="absolute left-1/2 top-2 z-10 -translate-x-1/2 shadow-xs"
+              value={motion ? 'motion' : 'still'}
+              onChange={(v) => {
+                setMotion(v === 'motion')
+                setVideoError(false)
+              }}
+              options={[
+                { value: 'still', label: <span className="flex items-center gap-1"><ImageIcon className="h-3 w-3" /> Still</span> },
+                { value: 'motion', label: <span className="flex items-center gap-1"><Clapperboard className="h-3 w-3" /> Animated</span> },
+              ]}
+            />
+          )}
+          {motion ? (
+            <video
+              key={video}
+              src={video}
+              poster={shown}
+              autoPlay
+              loop
+              muted
+              playsInline
+              onCanPlay={() => setVideoReady(video)}
+              onError={() => setVideoError(true)}
+              className={cn('max-h-[50vh] w-auto max-w-full rounded-md shadow-xs md:max-h-[84vh]', aspect)}
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={shown} alt={`${PROMO_TEMPLATES[template]} card`} className={cn('max-h-[50vh] w-auto max-w-full rounded-md shadow-xs md:max-h-[84vh]', aspect)} />
+          )}
+          {motion && videoReady !== video && !videoError && (
+            <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-md bg-background/85 px-2.5 py-1.5 text-xs">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Animating… a few seconds the first time
+            </span>
+          )}
+          {motion && videoError && (
+            <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-destructive px-2.5 py-1.5 text-xs text-white">The animation couldn&apos;t be made. See the server log.</span>
+          )}
+          {!motion && loading && (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt="" className="hidden" onLoad={() => setShown(url)} onError={() => setShown(url)} />
@@ -369,6 +453,32 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
                 <TriState value={own.showRating} onChange={(v) => setOwn({ showRating: v })} />
               </Row>
             )}
+            {uses.numbers &&
+              (Object.keys(PROMO_NUMBERS) as PromoNumberId[]).map((n) => (
+                <Row key={n} label={PROMO_NUMBERS[n]}>
+                  <TriState value={own.numbers?.[n]} onChange={(v) => setOwn({ numbers: { ...own.numbers, [n]: v } })} />
+                </Row>
+              ))}
+            {template === 'milestone' && (
+              <Row label="Celebrate">
+                <select
+                  value={own.milestone ?? 'auto'}
+                  onChange={(e) => setOwn({ milestone: e.target.value === 'auto' ? undefined : (e.target.value as MilestoneId) })}
+                  className={selectSmCls}
+                  aria-label="Milestone"
+                >
+                  {(Object.keys(MILESTONES) as MilestoneId[]).map((id) => {
+                    const m = id === 'auto' || !info?.facts ? null : milestoneOf(id, info.facts.milestone)
+                    const off = id !== 'auto' && !!info?.facts && !m
+                    return (
+                      <option key={id} value={id} disabled={off}>
+                        {MILESTONES[id]}{m ? ` · ${m.value}` : off ? ' · not yet' : ''}
+                      </option>
+                    )
+                  })}
+                </select>
+              </Row>
+            )}
           </Section>
 
           <Section title="Text">
@@ -379,12 +489,12 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
                 value={own[k] ?? ''}
                 placeholder={placeholder(k)}
                 multiline={k === 'headline' || k === 'notes' || k === 'tagline'}
-                maxLength={k === 'notes' ? 1200 : k === 'cta' ? 40 : k === 'headline' ? 120 : 240}
+                maxLength={TEXT_MAX[k]}
                 onCommit={(v) => setOwn({ [k]: v })}
               />
             ))}
             <p className="text-[11px] text-muted-foreground">
-              Empty uses the text for all cards, or the template&apos;s own (shown faded). Line breaks in a headline are kept; put *stars* around the words to
+              Empty uses the text for all cards, or the template&apos;s own (shown faded). Anything typed here replaces what the card works out, numbers included. Line breaks in a headline are kept; put *stars* around the words to
               accent.
             </p>
           </Section>
@@ -394,6 +504,10 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
               headline: resolved.headline || info.copy[template]?.headline || '',
               tagline: resolved.tagline ?? info.copy[template]?.tagline ?? '',
               notes: resolved.notes,
+              numbers: resolved.numbers,
+              figure: resolved.figure,
+              figureLabel: resolved.figureLabel,
+              milestone: resolved.milestone,
             })
             return (
               <Section title="Post">
@@ -478,6 +592,12 @@ export function PromoCardEditor({ template, appId, mk, updateMk, info, toolbarSh
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+          {animated && (
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={savingVideo} onClick={saveVideo} title="6-second H.264 video for Reels, TikTok, Shorts and X">
+              {savingVideo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
+              Download MP4
+            </Button>
+          )}
           <Button size="sm" className="gap-1.5" disabled={busy} onClick={onDownload}>
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             Download PNG

@@ -27,6 +27,8 @@ ENV NODE_ENV=production \
     DATA_DIR=/app/data
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+# ffmpeg (Alpine's package) turns Marketing's animated promo cards into MP4 (lib/share-render/video.ts).
+RUN apk add --no-cache ffmpeg
 
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

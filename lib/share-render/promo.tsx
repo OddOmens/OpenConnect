@@ -3,8 +3,9 @@
 // stats cards these are made to sell the app, so they come in several styles and an accent
 // colour, and their wording can be overridden.
 
-import type { PromoFormatId, PromoStyleId, PromoTemplateId, PromoTypeId } from '@/lib/prefs';
-import { defaultCopy, defaultHighlight, featureList, noteBullets, type PromoData } from '@/lib/marketing';
+import type { PromoFormatId, PromoNumberId, PromoStyleId, PromoTemplateId, PromoTypeId } from '@/lib/prefs';
+import { pickMilestone, roundedPlus, type MilestoneFacts, type MilestoneId } from '@/lib/milestones';
+import { defaultCopy, defaultHighlight, featureList, noteBullets, numberLine, type PromoData } from '@/lib/marketing';
 import { DottedWorld, Icon, STAR_PATH, STAR_COLOR, WORLD_H, WORLD_W, fmtCompact, fmtDay } from './kit';
 import { TERRITORIES, TERRITORY_BY_CODE } from '@/lib/territories';
 import { phoneShadow } from './backdrop';
@@ -25,14 +26,28 @@ export interface PromoOptions {
   frameColor: string;  // iPhone frame
   showBadge: boolean;
   showRating: boolean;
+  numbers: PromoNumberId[]; // downloads / countries / price: which may show (chips, laurels, figures)
   headline?: string;
   tagline?: string;
   cta?: string;
   notes?: string;
+  eyebrow?: string;    // the small capitals line, in place of the template's own
+  figure?: string;     // the big number, in place of the one worked out (Big Number, Milestone, Top Rated)
+  figureLabel?: string; // the words under it (Milestone, Top Rated)
+  milestone?: MilestoneId; // Milestone: what it celebrates
   quotes?: number[];   // Reviews: which of data.quotes, the first in front
   reviewCount?: 1 | 3; // Reviews: one review, or three fanned out
-  review?: string;     // Review Highlight: the review's id (else the default one)
+  review?: string;     // Review Highlight / Quote Hook: the review's id (else the default one)
+  layer?: LayerId;     // video: draw only this part of the card (see Part)
 }
+
+/**
+ * The parts an animated card is split into: each is drawn alone on a transparent card (the
+ * background alone for 'bg'), in the same place, and video.ts moves them. Unanimated templates
+ * never set a layer.
+ */
+export const LAYERS = ['bg', 'brand', 'head', 'extra', 'sub', 'phone3', 'phone2', 'phone1'] as const;
+export type LayerId = (typeof LAYERS)[number];
 
 /** The app's images, inlined by the route before rendering. */
 export interface PromoImages {
@@ -78,6 +93,15 @@ interface Palette {
   serif: boolean;       // headline type
   backdropSrc?: string | null; // pictures behind everything (PromoImages)
   grainSrc?: string | null;
+  layer?: LayerId;
+}
+
+/** Hides a part when one layer is being drawn (video). Same layout either way. */
+const vis = (p: Palette, id: LayerId): React.CSSProperties => (p.layer && p.layer !== id ? { opacity: 0 } : {});
+
+/** A wrapper that's one layer of an animated card. `wide` stretches it across its column. */
+function Part({ id, p, children, wide = false }: { id: LayerId; p: Palette; children: React.ReactNode; wide?: boolean }) {
+  return <div style={{ display: 'flex', flexShrink: 0, ...(wide ? { alignSelf: 'stretch', justifyContent: 'center' } : {}), ...vis(p, id) }}>{children}</div>;
 }
 
 function palette(style: PromoStyleId, accent: string, frame: string, type: PromoTypeId = 'sans'): Palette {
@@ -168,7 +192,7 @@ const headlineSize = (raw: string, base: number, width: number, clamp: number, l
   // `long`: a sentence meant to wrap (Hook) keeps its size and only shrinks to fit its lines.
   const size = long ? base : n > 48 ? base * 0.68 : n > 30 ? base * 0.8 : n > 18 ? base * 0.9 : base;
   // Short accent phrases never break (headlineUnits), so they count as one word.
-  const longestWord = Math.max(...headlineUnits(raw, Math.floor(width / (base * HEAD_EM))).map((u) => (u ? u.pieces.reduce((n, [t]) => n + t.length, 0) : 0)));
+  const longestWord = Math.max(...headlineUnits(raw, Math.floor((width * 0.8) / (base * HEAD_EM))).map((u) => (u ? u.pieces.reduce((n, [t]) => n + t.length, 0) : 0)));
   const fits = (fs: number) =>
     longestWord * fs * HEAD_EM <= width &&
     (lines.length > 1 ? n * fs * HEAD_EM <= width : Math.ceil((n * fs * HEAD_EM * 1.08) / width) <= clamp);
@@ -308,6 +332,15 @@ function StarGlyph({ size }: { size: number }) {
   );
 }
 
+/** A big figure's text, its ★ drawn as a star (the card font has none). */
+function figureText(value: string, size: number): React.ReactNode {
+  if (!value.includes('★')) return value;
+  return value.split('★').flatMap((part, i) => [
+    ...(i ? [<div key={`s${i}`} style={{ display: 'flex', margin: `0 ${size * 0.03}px` }}><StarGlyph size={Math.round(size * 0.7)} /></div>] : []),
+    ...(part ? [<span key={`t${i}`}>{part}</span>] : []),
+  ]);
+}
+
 // The studio's iPhone (studio/src/render/SlideView.tsx, HARDWARE.iphone), as fractions of the
 // frame's outer width: metal rim in the frame colour, black glass bezel, screen corner radius.
 const IPHONE = { rim: 0.009, bezel: 0.026, screenRadius: 0.135 };
@@ -354,7 +387,7 @@ function Phone({ shot, width, p, rotate = 0, offsetY = 0, shadow = false }: { sh
 /** Up to three phones fanned out, the first in front (painted last: satori has no z-index). */
 function PhoneFan({ shots, width, p }: { shots: PromoImages['screenshots']; width: number; p: Palette }) {
   const pick = shots.slice(0, 3);
-  if (pick.length === 1) return <Phone shot={pick[0]} width={width} p={p} />;
+  if (pick.length === 1) return <div style={{ display: 'flex', ...vis(p, 'phone1') }}><Phone shot={pick[0]} width={width} p={p} shadow /></div>;
   const side = Math.round(width * 0.82);
   const tuck = Math.round(side * 0.72); // how far a side phone sticks out past the middle one
   const drop = Math.round(width * 0.12);
@@ -363,15 +396,15 @@ function PhoneFan({ shots, width, p }: { shots: PromoImages['screenshots']; widt
   const height = Math.max(h(width, pick[0].ratio), drop + h(side, pick[1].ratio));
   return (
     <div style={{ display: 'flex', position: 'relative', width: total, height }}>
-      <div style={{ display: 'flex', position: 'absolute', left: 0, top: drop }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: drop, ...vis(p, 'phone2') }}>
         <Phone shot={pick[1]} width={side} p={p} rotate={-7} />
       </div>
       {pick[2] && (
-        <div style={{ display: 'flex', position: 'absolute', left: total - side, top: drop }}>
+        <div style={{ display: 'flex', position: 'absolute', left: total - side, top: drop, ...vis(p, 'phone3') }}>
           <Phone shot={pick[2]} width={side} p={p} rotate={7} />
         </div>
       )}
-      <div style={{ display: 'flex', position: 'absolute', left: pick.length === 3 ? tuck : total - width, top: 0 }}>
+      <div style={{ display: 'flex', position: 'absolute', left: pick.length === 3 ? tuck : total - width, top: 0, ...vis(p, 'phone1') }}>
         <Phone shot={pick[0]} width={width} p={p} shadow />
       </div>
     </div>
@@ -388,14 +421,15 @@ function Canvas({ format, p, pad, children, row = false }: { format: PromoFormat
     <div
       style={{
         display: 'flex', flexDirection: row ? 'row' : 'column', width, height, padding: pad, overflow: 'hidden',
-        backgroundColor: p.background, ...(p.image && !p.backdropSrc ? { backgroundImage: p.image } : {}), color: p.fg, fontFamily: 'Inter', position: 'relative',
+        ...(p.layer && p.layer !== 'bg' ? {} : { backgroundColor: p.background, ...(p.image && !p.backdropSrc ? { backgroundImage: p.image } : {}) }),
+        color: p.fg, fontFamily: 'Inter', position: 'relative',
       }}
     >
-      {p.backdropSrc && (
+      {p.layer && p.layer !== 'bg' ? null : p.backdropSrc && (
         // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
         <img src={p.backdropSrc} width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, width, height }} />
       )}
-      {p.grainSrc && p.grain > 0 && (
+      {(!p.layer || p.layer === 'bg') && p.grainSrc && p.grain > 0 && (
         // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
         <img src={p.grainSrc} width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, width, height, opacity: p.grain }} />
       )}
@@ -483,7 +517,7 @@ function Headline({ text, size, width, p, align = 'left', lines = 3, color, long
         ...(p.serif ? { fontFamily: 'Serif', fontWeight: 400, letterSpacing: -fs * 0.015 } : { fontWeight: 800, letterSpacing: -fs * 0.035 }),
       }}
     >
-      {headlineUnits(text, Math.floor(width / (base * HEAD_EM))).map((u, i) =>
+      {headlineUnits(text, Math.floor((width * 0.8) / (base * HEAD_EM))).map((u, i) =>
         u === null ? (
           <div key={i} style={{ display: 'flex', flexBasis: '100%', height: 0 }} />
         ) : (
@@ -500,19 +534,32 @@ function Tagline({ text, size, p, align = 'left', lines = 3 }: { text: string; s
 }
 
 /** Downloads rounded down to a brag-worthy figure: 12,345 → "12K+". */
-function downloadsLabel(n: number) {
-  if (n < 100) return null;
-  const pow = 10 ** (Math.floor(Math.log10(n)) - 1);
-  return `${fmtCompact(Math.floor(n / pow) * pow)}+`;
-}
+const downloadsLabel = (n: number) => roundedPlus(n);
+
+/** True when the card may show that number (the Numbers setting). */
+const shows = (o: PromoOptions, n: PromoNumberId) => o.numbers.includes(n);
+
+/** The app's downloads label, when the card shows downloads. */
+const dlShown = (data: PromoData, o: PromoOptions) => (shows(o, 'downloads') ? downloadsLabel(data.downloads) : null);
+const countriesShown = (data: PromoData, o: PromoOptions) => shows(o, 'countries') && data.countries > 1;
+
+export const milestoneFacts = (data: PromoData): MilestoneFacts => ({
+  downloads: data.downloads,
+  rating: data.rating,
+  ratingCount: data.ratingCount,
+  reviews: data.reviews.length,
+  countries: data.countries,
+  released: data.listing?.released ?? null,
+  version: data.listing?.version ?? null,
+});
 
 function StatChips({ data, p, o, size, center = false }: { data: PromoData; p: Palette; o: PromoOptions; size: number; center?: boolean }) {
-  const dl = downloadsLabel(data.downloads);
+  const dl = dlShown(data, o);
   const chips: React.ReactNode[] = [];
   if (o.showRating && data.rating != null && data.ratingCount > 0) chips.push(<Chip key="r" p={p} size={size}><StarGlyph size={size * 1.05} />{data.rating.toFixed(1)}</Chip>);
   if (dl) chips.push(<Chip key="d" p={p} size={size}>{dl} downloads</Chip>);
-  if (data.countries > 1) chips.push(<Chip key="c" p={p} size={size}>{data.countries} countries</Chip>);
-  if (data.listing?.price) chips.push(<Chip key="p" p={p} size={size}>{data.listing.price}</Chip>);
+  if (countriesShown(data, o)) chips.push(<Chip key="c" p={p} size={size}>{data.countries} countries</Chip>);
+  if (shows(o, 'price') && data.listing?.price) chips.push(<Chip key="p" p={p} size={size}>{data.listing.price}</Chip>);
   if (!chips.length) return null;
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: size * 0.5, justifyContent: center ? 'center' : 'flex-start' }}>{chips}</div>;
 }
@@ -549,7 +596,7 @@ function LaurelBranch({ height, color, mirror = false }: { height: number; color
 
 /** True when the app has any number Proof would show. */
 const hasProof = (data: PromoData, o: PromoOptions) =>
-  (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) || !!downloadsLabel(data.downloads) || data.countries > 1;
+  (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) || !!dlShown(data, o) || countriesShown(data, o);
 
 /**
  * Social proof between two laurel branches, as on award-winning App Store pages: the rating,
@@ -560,9 +607,9 @@ function Proof({ data, o, p, size, center = false, max = 3 }: { data: PromoData;
   if (o.showRating && data.rating != null && data.ratingCount >= 3 && data.rating >= 4) {
     items.push({ top: data.rating.toFixed(1), bottom: <StarRow rating={data.rating} size={Math.round(size * 0.36)} gap={Math.max(1, Math.round(size * 0.04))} empty={p.border} /> });
   }
-  const dl = downloadsLabel(data.downloads);
+  const dl = dlShown(data, o);
   if (dl) items.push({ top: dl, bottom: 'downloads' });
-  if (data.countries > 1) items.push({ top: String(data.countries), bottom: 'countries' });
+  if (countriesShown(data, o)) items.push({ top: String(data.countries), bottom: 'countries' });
   if (!items.length) return null;
   const laurel = Math.round(size * 1.75);
   return (
@@ -591,23 +638,23 @@ const headlineOf = (data: PromoData, o: PromoOptions) => o.headline || defaultCo
 function Launch({ data, images, o, p }: Props) {
   const { format } = o;
   const headline = headlineOf(data, o);
-  const eyebrow = 'NEW ON THE APP STORE';
+  const eyebrow = o.eyebrow ?? 'NEW ON THE APP STORE';
   const shots = images.screenshots;
   if (format === '16x9') {
     return (
       <Canvas format={format} p={p} pad={96} row>
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', width: 900, gap: 36 }}>
-          <Eyebrow p={p}>{eyebrow}</Eyebrow>
-          <AppIcon src={images.icon} size={170} p={p} />
-          <Headline text={headline} size={104} width={900} p={p} lines={2} />
-          <Tagline text={tagline(data, o)} size={34} p={p} lines={2} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <Part id="brand" p={p}><Eyebrow p={p}>{eyebrow}</Eyebrow></Part>
+          <Part id="brand" p={p}><AppIcon src={images.icon} size={170} p={p} /></Part>
+          <Part id="head" p={p}><Headline text={headline} size={104} width={900} p={p} lines={2} /></Part>
+          <Part id="sub" p={p} wide><Tagline text={tagline(data, o)} size={34} p={p} lines={2} /></Part>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 24, ...vis(p, 'extra') }}>
             {o.showBadge && <Badge p={p} cta={o.cta} />}
             <StatChips data={data} p={p} o={o} size={26} />
           </div>
         </div>
         <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          {shots.length ? <PhoneFan shots={shots} width={380} p={p} /> : <AppIcon src={images.icon} size={460} p={p} />}
+          {shots.length ? <PhoneFan shots={shots} width={380} p={p} /> : <Part id="phone1" p={p}><AppIcon src={images.icon} size={460} p={p} /></Part>}
         </div>
       </Canvas>
     );
@@ -620,11 +667,11 @@ function Launch({ data, images, o, p }: Props) {
   return (
     <Canvas format={format} p={p} pad={tall ? `200px ${pad}px ${pad}px` : pad}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: square ? 20 : tall ? 34 : 26, ...(shots.length ? {} : { flex: 1, justifyContent: 'center' }) }}>
-        <AppIcon src={images.icon} size={square ? 120 : tall ? 220 : 150} p={p} />
-        <Headline text={headline} size={square ? 96 : tall ? 140 : 116} width={PROMO_SIZES[format].width - pad * 2} p={p} align="center" lines={2} />
-        <Tagline text={tagline(data, o)} size={square ? 30 : tall ? 42 : 36} p={p} align="center" lines={2} />
-        {proof ?? <Eyebrow p={p} size={square ? 22 : tall ? 30 : 24} center>{eyebrow}</Eyebrow>}
-        {o.showBadge && <Badge p={p} cta={o.cta} scale={square ? 0.8 : tall ? 1.1 : 0.95} />}
+        <Part id="brand" p={p}><AppIcon src={images.icon} size={square ? 120 : tall ? 220 : 150} p={p} /></Part>
+        <Part id="head" p={p}><Headline text={headline} size={square ? 96 : tall ? 140 : 116} width={PROMO_SIZES[format].width - pad * 2} p={p} align="center" lines={2} /></Part>
+        <Part id="sub" p={p} wide><Tagline text={tagline(data, o)} size={square ? 30 : tall ? 42 : 36} p={p} align="center" lines={2} /></Part>
+        <Part id="extra" p={p}>{(!o.eyebrow && proof) || <Eyebrow p={p} size={square ? 22 : tall ? 30 : 24} center>{eyebrow}</Eyebrow>}</Part>
+        {o.showBadge && <Part id="extra" p={p}><Badge p={p} cta={o.cta} scale={square ? 0.8 : tall ? 1.1 : 0.95} /></Part>}
       </div>
       {/* Phones rise from the bottom edge. */}
       {shots.length > 0 && (
@@ -647,11 +694,11 @@ function PhonePair({ shots, width, p, left, top, canvasW, backRight = false }: {
   return (
     <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: canvasW, height: top + width * 2.4 }}>
       {back && (
-        <div style={{ display: 'flex', position: 'absolute', left: backRight ? left + width * 0.62 : left - backW * 0.78, top: top + width * (backRight ? -0.12 : 0.2) }}>
+        <div style={{ display: 'flex', position: 'absolute', left: backRight ? left + width * 0.62 : left - backW * 0.78, top: top + width * (backRight ? -0.12 : 0.2), ...vis(p, 'phone2') }}>
           <Phone shot={back} width={backW} p={p} rotate={backRight ? 10 : -9} shadow />
         </div>
       )}
-      <div style={{ display: 'flex', position: 'absolute', left: back && !backRight ? left : left - width * 0.15, top }}>
+      <div style={{ display: 'flex', position: 'absolute', left: back && !backRight ? left : left - width * 0.15, top, ...vis(p, 'phone1') }}>
         <Phone shot={front} width={width} p={p} rotate={back ? (backRight ? -4 : 7) : 5} shadow />
       </div>
     </div>
@@ -683,7 +730,7 @@ function Hook({ data, images, o, p }: Props) {
   const gap = square ? 30 : tall ? 48 : 40;
 
   const header = (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, width: side ? colW : W - pad * 2 }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, width: side ? colW : W - pad * 2, ...vis(p, 'brand') }}>
       <AppLine data={data} icon={images.icon} p={p} size={lineSize} />
       {o.showBadge && !side && <Badge p={p} cta={o.cta} scale={tall ? 0.85 : 0.72} />}
     </div>
@@ -693,10 +740,10 @@ function Hook({ data, images, o, p }: Props) {
   const proof = <Proof data={data} o={o} p={p} size={proofSize} max={(side && !landscape) || crowded ? 2 : 3} />;
   const text = (
     <div style={{ display: 'flex', flexDirection: 'column', width: colW, gap }}>
-      <Headline text={headline} size={headSize} width={colW} p={p} lines={side ? 5 : 4} long />
-      {sub && <Tagline text={sub} size={subSize} p={p} lines={2} />}
-      {proof}
-      {side && o.showBadge && <div style={{ display: 'flex' }}><Badge p={p} cta={o.cta} scale={square ? 0.8 : 0.95} /></div>}
+      <Part id="head" p={p}><Headline text={headline} size={headSize} width={colW} p={p} lines={side ? 5 : 4} long /></Part>
+      {sub && <Part id="sub" p={p} wide><Tagline text={sub} size={subSize} p={p} lines={2} /></Part>}
+      <Part id="sub" p={p}>{proof}</Part>
+      {side && o.showBadge && <Part id="sub" p={p}><Badge p={p} cta={o.cta} scale={square ? 0.8 : 0.95} /></Part>}
     </div>
   );
 
@@ -727,6 +774,302 @@ function Hook({ data, images, o, p }: Props) {
       {shots.length > 0 && <PhonePair shots={shots} width={phoneW} p={p} left={W - phoneW - (tall ? 40 : 30)} top={phonesTop} canvasW={W} />}
       {header}
       <div style={{ display: 'flex', marginTop: gap }}>{text}</div>
+    </Canvas>
+  );
+}
+
+// --- Hero family: big words over phones running off the edge (Hook's siblings) ----------------
+
+/** Sizes shared by the hero cards, per format. */
+function heroFrame(format: PromoFormatId) {
+  const { width: W, height: H } = PROMO_SIZES[format];
+  const landscape = format === '16x9';
+  const tall = format === '9x16';
+  const square = format === '1x1';
+  const side = landscape || square; // text on the left, phones on the right
+  const pad = landscape ? 96 : square ? 72 : 84;
+  return {
+    W, H, landscape, tall, square, side, pad,
+    top: tall ? 210 : pad, // 9:16: clear of the Stories / Reels / TikTok top bars
+    colW: side ? (landscape ? 900 : 540) : W - pad * 2,
+    lineSize: square ? 60 : tall ? 84 : 72,
+    gap: square ? 28 : tall ? 44 : 36,
+  };
+}
+
+/** Icon and name, with the App Store badge across from them (portrait). The 'brand' layer. */
+function HeroHeader({ data, images, o, p, f }: Props & { f: ReturnType<typeof heroFrame> }) {
+  return (
+    <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', justifyContent: 'space-between', gap: 24, width: f.side ? f.colW : f.W - f.pad * 2, ...vis(p, 'brand') }}>
+      <AppLine data={data} icon={images.icon} p={p} size={f.lineSize} />
+      {o.showBadge && !f.side && <Badge p={p} cta={o.cta} scale={f.tall ? 0.85 : 0.72} />}
+    </div>
+  );
+}
+
+/**
+ * A screenshot detail, zoomed and lifted off the phone on a card of its own: `from` and `to` are
+ * the part of the screenshot (fractions of its height) it shows.
+ */
+function Callout({ shot, width, height, from, p, zoom = 1.45 }: { shot: { src: string; ratio: number }; width: number; height: number; from: number; p: Palette; zoom?: number }) {
+  const border = Math.round(width * 0.018);
+  const inner = width - border * 2;
+  // Magnified: the detail is wider than the card, centred on it.
+  const imgW = inner * zoom;
+  const imgH = imgW * shot.ratio;
+  const shadowSrc = phoneShadow(height / width);
+  const radius = Math.round(width * 0.075);
+  return (
+    <div style={{ display: 'flex', position: 'relative', width, height }}>
+      {shadowSrc && (
+        // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+        <img src={shadowSrc} width={width * 1.8} height={height + width * 0.8} style={{ position: 'absolute', left: -width * 0.4, top: -width * 0.36, width: width * 1.8, height: height + width * 0.8, opacity: 0.4 }} />
+      )}
+      <div style={{ display: 'flex', position: 'relative', width, height, padding: border, borderRadius: radius, background: '#ffffff' }}>
+        <div style={{ display: 'flex', position: 'relative', width: inner, height: height - border * 2, overflow: 'hidden', borderRadius: radius - border }}>
+          {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+          <img src={shot.src} width={imgW} height={imgH} style={{ position: 'absolute', left: -(imgW - inner) / 2, top: -imgH * from }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One big phone, tilted, with a detail of its screen pulled out beside it. */
+function Spotlight({ data, images, o, p }: Props) {
+  const f = heroFrame(o.format);
+  const headline = headlineOf(data, o);
+  const sub = o.tagline ?? '';
+  const shot = images.screenshots[0];
+  const headSize = f.landscape ? 112 : f.square ? 90 : f.tall ? 132 : 116;
+  const subSize = f.square ? 30 : f.tall ? 40 : 34;
+  const text = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: f.colW, gap: f.gap }}>
+      <Part id="head" p={p}><Headline text={headline} size={headSize} width={f.colW} p={p} lines={f.side ? 5 : 3} long /></Part>
+      {sub && <Part id="sub" p={p} wide><Tagline text={sub} size={subSize} p={p} lines={2} /></Part>}
+      {f.side && o.showBadge && <Part id="sub" p={p}><Badge p={p} cta={o.cta} scale={f.square ? 0.8 : 0.95} /></Part>}
+    </div>
+  );
+  const phoneW = f.landscape ? 500 : f.square ? 400 : f.tall ? 640 : 540;
+  const textH = f.lineSize + f.gap + headlineHeight(headline, headSize, f.colW, 3, true) + headSize * 0.9 + (sub ? subSize * 2.7 + f.gap : 0);
+  const phoneLeft = f.side ? f.pad + f.colW + (f.landscape ? 140 : 70) : f.W - phoneW - (f.tall ? 50 : 40);
+  const phoneTop = f.side ? (f.landscape ? 130 : 210) : Math.min(Math.max(f.top + textH + 40, f.H * 0.38), f.H * (f.tall ? 0.6 : 0.56));
+  const calloutW = Math.round(phoneW * (f.side ? 0.92 : 1.0));
+  const calloutH = Math.round(calloutW * 0.62);
+  const calloutLeft = f.side ? phoneLeft - calloutW * 0.5 : f.pad - 24;
+  const calloutTop = phoneTop + phoneW * (f.side ? 0.7 : 0.55);
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      {shot && (
+        <div style={{ display: 'flex', position: 'absolute', left: phoneLeft, top: phoneTop, ...vis(p, 'phone1') }}>
+          <Phone shot={shot} width={phoneW} p={p} rotate={6} shadow />
+        </div>
+      )}
+      {shot && (
+        <div style={{ display: 'flex', position: 'absolute', left: calloutLeft, top: calloutTop, transform: 'rotate(-4deg)', ...vis(p, 'extra') }}>
+          <Callout shot={shot} width={calloutW} height={calloutH} from={0.34} p={p} />
+        </div>
+      )}
+      {f.side ? (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+          <HeroHeader data={data} images={images} o={o} p={p} f={f} />
+          {text}
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      ) : (
+        <>
+          <HeroHeader data={data} images={images} o={o} p={p} f={f} />
+          <div style={{ display: 'flex', marginTop: f.gap }}>{text}</div>
+        </>
+      )}
+    </Canvas>
+  );
+}
+
+/** Three phones stepping up across the card, under the headline. */
+function Cascade({ data, images, o, p }: Props) {
+  const f = heroFrame(o.format);
+  const headline = headlineOf(data, o);
+  const sub = o.tagline ?? '';
+  const shots = images.screenshots.slice(0, 3);
+  const headSize = f.landscape ? 112 : f.square ? 90 : f.tall ? 136 : 120;
+  const subSize = f.square ? 30 : f.tall ? 40 : 34;
+  const proofSize = f.square ? 40 : 50;
+  const text = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: f.colW, gap: f.gap }}>
+      <Part id="head" p={p}><Headline text={headline} size={headSize} width={f.colW} p={p} lines={f.side ? 4 : 3} /></Part>
+      {sub && <Part id="sub" p={p} wide><Tagline text={sub} size={subSize} p={p} lines={2} /></Part>}
+      {hasProof(data, o) && <Part id="sub" p={p}><Proof data={data} o={o} p={p} size={proofSize} max={f.side && !f.landscape ? 2 : 3} /></Part>}
+      {f.side && o.showBadge && <Part id="sub" p={p}><Badge p={p} cta={o.cta} scale={f.square ? 0.8 : 0.95} /></Part>}
+    </div>
+  );
+  const textH = f.lineSize + f.gap + headlineHeight(headline, headSize, f.colW, 3) + headSize * 0.3 + f.gap + (sub ? subSize * 2.7 + f.gap : 0) + (hasProof(data, o) ? proofSize * 1.9 + f.gap : 0);
+  // The staircase: left to right, each phone a step higher; painted right to left so the left one is in front.
+  const phoneW = f.landscape ? 340 : f.square ? 260 : f.tall ? 500 : 440;
+  const step = phoneW * (f.side ? 0.62 : 0.6);
+  const rise = phoneW * 0.16;
+  const baseLeft = f.side ? f.pad + f.colW + (f.landscape ? 40 : 10) : f.pad - phoneW * 0.3;
+  // The highest (right-hand) phone starts just under the text; the others step down from it.
+  const baseTop = f.side ? (f.landscape ? 330 : 400) : Math.min(f.top + textH + 2 * rise + (f.tall ? 90 : 60), f.H * (f.tall ? 0.7 : 0.68));
+  const ids: LayerId[] = ['phone1', 'phone2', 'phone3'];
+  const phones = shots
+    .map((s, i) => ({ s, i, left: baseLeft + i * step, top: baseTop - i * rise }))
+    .reverse()
+    .map(({ s, i, left, top }) => (
+      <div key={i} style={{ display: 'flex', position: 'absolute', left, top, ...vis(p, ids[i]) }}>
+        <Phone shot={s} width={phoneW} p={p} rotate={-8} shadow />
+      </div>
+    ));
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      {phones}
+      {f.side ? (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+          <HeroHeader data={data} images={images} o={o} p={p} f={f} />
+          {text}
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      ) : (
+        <>
+          <HeroHeader data={data} images={images} o={o} p={p} f={f} />
+          <div style={{ display: 'flex', marginTop: f.gap }}>{text}</div>
+        </>
+      )}
+    </Canvas>
+  );
+}
+
+/** The number Big Number shows: the card's own, else downloads, else countries (when shown), else the rating. */
+export function bigNumber(data: PromoData, o: PromoOptions): { value: string; kind: 'downloads' | 'countries' | 'rating' | 'custom' } | null {
+  if (o.figure) return { value: o.figure, kind: 'custom' };
+  const dl = dlShown(data, o);
+  if (dl) return { value: dl, kind: 'downloads' };
+  if (countriesShown(data, o)) return { value: String(data.countries), kind: 'countries' };
+  if (data.rating != null && data.ratingCount >= 3) return { value: `${data.rating.toFixed(1)}★`, kind: 'rating' };
+  return null;
+}
+
+/** One giant figure in the accent colour, what it counts, and the phones below. */
+function BigNumber({ data, images, o, p }: Props) {
+  const f = heroFrame(o.format);
+  const fig = bigNumber(data, o);
+  // Its own words, else ones that fit what the figure counts (a typed figure gets the app's name).
+  const headline = o.headline || (fig ? numberLine(data, fig.kind) : headlineOf(data, o));
+  const shots = images.screenshots.slice(0, 2);
+  const numSize = f.landscape ? 300 : f.square ? 230 : f.tall ? 380 : 330;
+  const headSize = f.landscape ? 84 : f.square ? 66 : f.tall ? 96 : 84;
+  const fitNum = fig ? Math.min(numSize, Math.floor(f.colW / (fig.value.length * 0.62))) : numSize;
+  const text = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: f.colW, gap: f.gap * 0.4 }}>
+      {fig && (
+        <Part id="extra" p={p}>
+          <div style={{ display: 'flex', fontSize: fitNum, fontWeight: 800, letterSpacing: -fitNum * 0.055, lineHeight: 0.95, alignItems: 'center', color: p.marker ? p.fg : p.highlight, ...(p.serif ? { fontFamily: 'Serif', fontWeight: 400, fontStyle: 'italic', letterSpacing: -fitNum * 0.02 } : {}) }}>{figureText(fig.value, fitNum)}</div>
+        </Part>
+      )}
+      <Part id="head" p={p}><Headline text={headline} size={headSize} width={f.colW} p={p} lines={3} /></Part>
+      {f.side && o.showBadge && <Part id="sub" p={p}><div style={{ display: 'flex', marginTop: f.gap }}><Badge p={p} cta={o.cta} scale={f.square ? 0.8 : 0.95} /></div></Part>}
+    </div>
+  );
+  const textH = f.lineSize + f.gap + fitNum + headlineHeight(headline, headSize, f.colW, 3) + headSize;
+  const phoneW = f.landscape ? 480 : f.square ? 400 : f.tall ? 620 : 520;
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      {shots.length > 0 &&
+        (f.side ? (
+          <PhonePair shots={shots} width={phoneW} p={p} left={f.pad + f.colW + (f.landscape ? 120 : 40)} top={f.landscape ? 170 : 250} canvasW={f.W} backRight />
+        ) : (
+          <PhonePair shots={shots} width={phoneW} p={p} left={f.W - phoneW - (f.tall ? 40 : 30)} top={Math.min(Math.max(f.top + textH + 40, f.H * 0.42), f.H * (f.tall ? 0.62 : 0.6))} canvasW={f.W} />
+        ))}
+      {f.side ? (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+          <HeroHeader data={data} images={images} o={o} p={p} f={f} />
+          {text}
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      ) : (
+        <>
+          <HeroHeader data={data} images={images} o={o} p={p} f={f} />
+          <div style={{ display: 'flex', marginTop: f.gap }}>{text}</div>
+        </>
+      )}
+    </Canvas>
+  );
+}
+
+/** A review cut to its first sentences, at most about 170 characters, without its outer quotes. */
+function quoteTrim(body: string, max = 170): string {
+  const t = body.replace(/^["“\s]+|["”\s]+$/g, '');
+  if (t.length <= max) return t;
+  const sentences = t.split(/(?<=[.!?])\s+/);
+  let out = '';
+  for (const s of sentences) {
+    if ((out + ' ' + s).trim().length > max) break;
+    out = (out + ' ' + s).trim();
+  }
+  return out || t.slice(0, max - 1).replace(/\s+\S*$/, '') + '…';
+}
+
+/** The review Quote Hook shows: the picked one, else a short 5★ one that reads as a headline. */
+export function hookQuote(data: PromoData, id?: string): { body: string; reviewer: string; country: string | null; rating: number } | null {
+  const picked = id ? data.reviews.find((r) => r.id === id) : null;
+  if (picked) return picked;
+  const five = data.reviews.filter((r) => r.rating === 5 && r.body.length >= 24);
+  return five.find((r) => r.body.length <= 120) ?? five.find((r) => r.body.length <= 180) ?? five[0] ?? null;
+}
+
+/** A real review as the headline, its stars above and who wrote it below, over the phones. */
+function QuoteHook(props: Props) {
+  const { data, images, o, p } = props;
+  const q = hookQuote(data, o.review);
+  // No 5★ written review yet: a Hook card instead, with Hook's own wording.
+  if (!q) return <Hook {...props} o={{ ...o, template: 'hook' }} />;
+  const f = heroFrame(o.format);
+  const text = o.headline || `“${quoteTrim(q.body)}”`;
+  const shots = images.screenshots.slice(0, 2);
+  // Short reviews big; longer ones smaller, so the words end above the phones.
+  const len = text.length;
+  const base = f.landscape ? 96 : f.square ? 76 : f.tall ? 112 : 96;
+  const headSize = Math.round(len > 150 ? base * 0.62 : len > 110 ? base * 0.74 : len > 70 ? base * 0.86 : base);
+  const starSize = f.square ? 40 : f.tall ? 56 : 48;
+  const attrSize = f.square ? 28 : f.tall ? 38 : 32;
+  const country = q.country ? TERRITORY_BY_CODE[q.country]?.name ?? q.country : null;
+  const body = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: f.colW, gap: f.gap * 0.8 }}>
+      <Part id="extra" p={p}><StarRow rating={q.rating} size={starSize} gap={Math.round(starSize * 0.16)} empty={p.border} /></Part>
+      <Part id="head" p={p}><Headline text={text} size={headSize} width={f.colW} p={p} lines={f.side ? 6 : 5} long /></Part>
+      <Part id="sub" p={p}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: attrSize * 0.5, fontSize: attrSize }}>
+          <div style={{ display: 'flex', width: attrSize * 1.4, height: 3, background: p.highlight }} />
+          <span style={{ fontWeight: 600 }}>{q.reviewer}</span>
+          {country && <span style={{ color: p.muted }}>· {country}</span>}
+        </div>
+      </Part>
+      {f.side && o.showBadge && <Part id="sub" p={p}><div style={{ display: 'flex', marginTop: f.gap * 0.5 }}><Badge p={p} cta={o.cta} scale={f.square ? 0.8 : 0.95} /></div></Part>}
+    </div>
+  );
+  // Quotes wrap less predictably than headlines (long words, punctuation): generous room.
+  const textH = f.lineSize + f.gap * 2 + starSize + headlineHeight(text, headSize, f.colW, 5, true) * (f.tall ? 1.4 : 1.15) + headSize * 1.2 + attrSize * 2;
+  const phoneW = f.landscape ? 460 : f.square ? 380 : f.tall ? 600 : 500;
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      {shots.length > 0 &&
+        (f.side ? (
+          <PhonePair shots={shots} width={phoneW} p={p} left={f.pad + f.colW + (f.landscape ? 120 : 40)} top={f.landscape ? 170 : 250} canvasW={f.W} backRight />
+        ) : (
+          <PhonePair shots={shots} width={phoneW} p={p} left={f.W - phoneW - (f.tall ? 40 : 30)} top={Math.min(Math.max(f.top + textH + 40, f.H * 0.44), f.H * (f.tall ? 0.7 : 0.64))} canvasW={f.W} />
+        ))}
+      {f.side ? (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+          <HeroHeader {...props} f={f} />
+          {body}
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      ) : (
+        <>
+          <HeroHeader {...props} f={f} />
+          <div style={{ display: 'flex', marginTop: f.gap }}>{body}</div>
+        </>
+      )}
     </Canvas>
   );
 }
@@ -774,7 +1117,7 @@ function Update({ data, images, o, p }: Props) {
       {o.showBadge && <Badge p={p} cta={o.cta} scale={square ? 0.8 : tall ? 1.05 : 0.9} />}
     </div>
   );
-  const eyebrow = `WHAT'S NEW${version ? ` · ${version}` : ''}`;
+  const eyebrow = o.eyebrow ?? `WHAT'S NEW${version ? ` · ${version}` : ''}`;
   if (landscape) {
     return (
       <Canvas format={format} p={p} pad={96} row>
@@ -1018,7 +1361,7 @@ function Reviews({ data, images, o, p }: Props) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <StarRow rating={data.rating!} size={numSize * 0.38} empty={p.border} />
         <div style={{ display: 'flex', fontSize: Math.max(22, numSize * 0.22), color: p.muted }}>
-          {fmtCompact(data.ratingCount)} rating{data.ratingCount === 1 ? '' : 's'} on the App Store
+          {o.figureLabel ?? `${fmtCompact(data.ratingCount)} rating${data.ratingCount === 1 ? '' : 's'}`} on the App Store
         </div>
       </div>
     </div>
@@ -1256,13 +1599,13 @@ function Store({ data, images, o, p }: Props) {
   const sub = tagline(data, o) || data.listing?.genre || '';
   const paid = data.listing?.price && data.listing.price !== 'Free' ? data.listing.price : null;
   const get = o.cta || paid || 'Get';
-  const dl = downloadsLabel(data.downloads);
+  const dl = dlShown(data, o);
   const hasRating = o.showRating && data.rating != null && data.ratingCount > 0;
   // The info strip under the title, as on the App Store.
   const facts: { top: string; value: React.ReactNode; bottom: React.ReactNode }[] = [];
   if (hasRating) facts.push({ top: `${fmtCompact(data.ratingCount)} RATINGS`, value: data.rating!.toFixed(1), bottom: <StarRow rating={data.rating!} size={Math.round(22 * u)} gap={3} empty={paper.empty} /> });
   if (dl) facts.push({ top: 'DOWNLOADS', value: dl, bottom: 'worldwide' });
-  if (data.countries > 1) facts.push({ top: 'COUNTRIES', value: String(data.countries), bottom: `of ${data.storefronts}` });
+  if (countriesShown(data, o)) facts.push({ top: 'COUNTRIES', value: String(data.countries), bottom: `of ${data.storefronts}` });
   if (data.listing?.genre && facts.length < (square ? 3 : 4)) facts.push({ top: 'CATEGORY', value: <Icon name="bag" size={Math.round(40 * u)} color={paper.muted} />, bottom: data.listing.genre });
   const shown = facts.slice(0, square ? 3 : 4);
   const count = tall ? 2 : 3;
@@ -1391,10 +1734,15 @@ function Rated({ data, images, o, p }: Props) {
   const headline = headlineOf(data, o);
   const sub = tagline(data, o);
   const hasRating = data.rating != null && data.ratingCount > 0;
-  const dl = downloadsLabel(data.downloads);
+  const dl = dlShown(data, o);
   const wreath = landscape ? 760 : square ? 520 : tall ? 820 : 640;
   const num = wreath * 0.27;
-  const middle = hasRating ? (
+  const middle = o.figure ? (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: wreath * 0.02 }}>
+      <div style={{ display: 'flex', fontSize: Math.min(num * 0.9, (wreath * 0.62) / (o.figure.length * 0.6)), fontWeight: 800, letterSpacing: -num * 0.04, lineHeight: 1, alignItems: 'center' }}>{figureText(o.figure, Math.min(num * 0.9, (wreath * 0.62) / (o.figure.length * 0.6)))}</div>
+      {o.figureLabel && <div style={{ display: 'flex', fontSize: wreath * 0.045, color: p.muted }}>{o.figureLabel}</div>}
+    </div>
+  ) : hasRating ? (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: wreath * 0.02 }}>
       <div style={{ display: 'flex', fontSize: num, fontWeight: 800, letterSpacing: -num * 0.04, lineHeight: 1 }}>{data.rating!.toFixed(1)}</div>
       <StarRow rating={data.rating!} size={Math.round(wreath * 0.065)} gap={Math.round(wreath * 0.01)} empty={p.border} />
@@ -1405,7 +1753,7 @@ function Rated({ data, images, o, p }: Props) {
   ) : dl ? (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: wreath * 0.02 }}>
       <div style={{ display: 'flex', fontSize: num * 0.9, fontWeight: 800, letterSpacing: -num * 0.04, lineHeight: 1 }}>{dl}</div>
-      <div style={{ display: 'flex', fontSize: wreath * 0.045, color: p.muted }}>downloads</div>
+      <div style={{ display: 'flex', fontSize: wreath * 0.045, color: p.muted }}>{o.figureLabel ?? 'downloads'}</div>
     </div>
   ) : (
     <AppIcon src={images.icon} size={wreath * 0.4} p={p} />
@@ -1480,9 +1828,12 @@ function Milestone({ data, images, o, p }: Props) {
   const pad = landscape ? 96 : tall ? 88 : 72;
   const headline = headlineOf(data, o);
   const sub = tagline(data, o);
-  const dl = downloadsLabel(data.downloads);
-  const figure = dl ? { value: dl, label: 'DOWNLOADS' } : data.countries > 1 ? { value: String(data.countries), label: 'COUNTRIES' } : null;
-  const numSize = square ? 250 : landscape ? 290 : tall ? 360 : 300;
+  const m = pickMilestone(o.milestone, milestoneFacts(data), { downloads: shows(o, 'downloads'), countries: shows(o, 'countries') });
+  // A typed figure or label wins over the milestone's own.
+  const figure = o.figure || m ? { value: o.figure || m!.value, label: o.figureLabel ?? (o.figure ? '' : m!.label) } : null;
+  const maxNum = square ? 250 : landscape ? 290 : tall ? 360 : 300;
+  // Long figures (a version number, a typed one) get smaller to stay on the card.
+  const numSize = figure ? Math.min(maxNum, Math.floor((W - pad * 2) / (figure.value.length * 0.62))) : maxNum;
   const footerSize = square ? 64 : tall ? 96 : 80;
   return (
     <Canvas format={format} p={p} pad={pad}>
@@ -1490,10 +1841,10 @@ function Milestone({ data, images, o, p }: Props) {
         <div key={i} style={{ display: 'flex', position: 'absolute', left: c.x, top: c.y, width: c.w, height: c.h, borderRadius: c.round ? 999 : 3, background: c.color, transform: `rotate(${c.r}deg)`, opacity: 0.9 }} />
       ))}
       <div style={{ display: 'flex', flex: 1, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: square ? 20 : 30 }}>
-        <Eyebrow p={p} size={square ? 22 : tall ? 30 : 24} center>MILESTONE</Eyebrow>
+        <Eyebrow p={p} size={square ? 22 : tall ? 30 : 24} center>{o.eyebrow ?? 'MILESTONE'}</Eyebrow>
         {figure ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <div style={{ display: 'flex', fontSize: numSize, fontWeight: 800, letterSpacing: -numSize * 0.05, lineHeight: 1, color: p.fg }}>{figure.value}</div>
+            <div style={{ display: 'flex', fontSize: numSize, fontWeight: 800, letterSpacing: -numSize * 0.05, lineHeight: 1, alignItems: 'center', color: p.fg }}>{figureText(figure.value, numSize)}</div>
             <div style={{ display: 'flex', fontSize: numSize * 0.13, fontWeight: 600, letterSpacing: numSize * 0.03, color: p.muted }}>{figure.label}</div>
           </div>
         ) : (
@@ -1512,6 +1863,10 @@ function Milestone({ data, images, o, p }: Props) {
 const TEMPLATES: Record<PromoTemplateId, (props: Props) => React.ReactElement> = {
   launch: Launch,
   hook: Hook,
+  spotlight: Spotlight,
+  cascade: Cascade,
+  number: BigNumber,
+  quote: QuoteHook,
   update: Update,
   screens: Screens,
   loved: Loved,
@@ -1526,6 +1881,6 @@ const TEMPLATES: Record<PromoTemplateId, (props: Props) => React.ReactElement> =
 
 export function PromoCard({ data, images, o }: { data: PromoData; images: PromoImages; o: PromoOptions }) {
   const T = TEMPLATES[o.template];
-  const p = { ...palette(o.style, o.accent, o.frameColor, o.type), backdropSrc: images.backdrop, grainSrc: images.grain };
+  const p = { ...palette(o.style, o.accent, o.frameColor, o.type), backdropSrc: images.backdrop, grainSrc: images.grain, layer: o.layer };
   return <T data={data} images={images} o={o} p={p} />;
 }

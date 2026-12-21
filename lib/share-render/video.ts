@@ -2,8 +2,7 @@
 //
 // The card is drawn once per layer (lib/share-render/promo.tsx: the background, then each part
 // alone on a transparent card, in its final place). ffmpeg stacks the layers and moves them: the
-// text rises and fades in line by line, the phones slide up from below and settle with a little
-// overshoot, then float. Drawing 8 stills and letting ffmpeg move them takes seconds; drawing
+// text rises and fades in line by line, the phones slide up from below and settle softly. Drawing 8 stills and letting ffmpeg move them takes seconds; drawing
 // 180 frames would take minutes.
 
 import { spawn } from 'child_process';
@@ -24,7 +23,6 @@ interface Motion {
   dur: number;    // seconds to settle
   dy: number;     // how far below its place it starts, as a share of the card's height
   quint?: boolean; // a longer, softer landing (phones)
-  float?: number;  // keeps bobbing down by up to this share of the height once settled
 }
 
 // Text first, phones after it; the parts of a card that don't exist are skipped.
@@ -33,9 +31,9 @@ const MOTION: Record<Exclude<LayerId, 'bg'>, Motion> = {
   head: { at: 0.3, dur: 0.9, dy: 0.045 },
   extra: { at: 0.8, dur: 0.8, dy: 0.035 },
   sub: { at: 1.0, dur: 0.8, dy: 0.025 },
-  phone3: { at: 0.85, dur: 1.3, dy: 0.6, quint: true, float: 0.004 },
-  phone2: { at: 0.7, dur: 1.3, dy: 0.6, quint: true, float: 0.005 },
-  phone1: { at: 0.5, dur: 1.3, dy: 0.55, quint: true, float: 0.006 },
+  phone3: { at: 0.85, dur: 1.3, dy: 0.6, quint: true },
+  phone2: { at: 0.7, dur: 1.3, dy: 0.6, quint: true },
+  phone1: { at: 0.5, dur: 1.3, dy: 0.55, quint: true },
 };
 
 const num = (n: number) => n.toFixed(4);
@@ -46,13 +44,9 @@ function yExpr(m: Motion, height: number) {
   // Never above its place: a layer's content ends at the card's edge, so lifting it would open a
   // gap under the phones. easeOutQuint for phones, easeOutCubic for text.
   const ease = m.quint ? `(1-pow(1-${p},5))` : `(1-pow(1-${p},3))`;
-  let y = `${num(m.dy * height)}*(1-${ease})`;
-  if (m.float) {
-    const settled = m.at + m.dur;
-    // A slow bob (3.2 s), down and back: (1 - cos) / 2 runs 0 → 1 → 0, smooth from the start.
-    y += `+${num(m.float * height)}*gte(t,${num(settled)})*(1-cos(2*PI*(t-${num(settled)})/3.2))/2`;
-  }
-  return y;
+  // No idle bob after landing: overlay only moves whole pixels, so a slow drift of a few pixels
+  // showed as the phones twitching one pixel at a time.
+  return `${num(m.dy * height)}*(1-${ease})`;
 }
 
 /** A layer with nothing drawn on it compresses to almost nothing: it's left out. */
@@ -81,16 +75,18 @@ async function encode(layers: { id: LayerId; png: Buffer }[], width: number, hei
       args.push('-i', file);
     });
     // Each still is decoded once and repeated for every frame (`-loop 1` would decode the PNG again
-    // for each of the 180 frames, which was most of the time).
+    // for each of the 180 frames, which was most of the time). A PNG comes in with a 1/25 s time
+    // base, so the frame times are set in 1/30 s ticks first: in 1/25 s ticks every sixth frame
+    // landed on the same time as the one before and played twice, a visible hitch 5 times a second.
     const frames = FPS * VIDEO_SECONDS;
-    const still = (n: number) => `[${n}:v]format=rgba,loop=loop=${frames - 1}:size=1:start=0,setpts=N/${FPS}/TB`;
+    const still = (n: number) => `[${n}:v]format=rgba,loop=loop=${frames - 1}:size=1:start=0,settb=1/${FPS},setpts=N`;
     const chain: string[] = [`${still(0)}[s0]`];
     used.slice(1).forEach((l, i) => {
       const n = i + 1;
       const m = MOTION[l.id as Exclude<LayerId, 'bg'>];
       const fade = Math.min(0.55, m.dur * 0.6);
       chain.push(`${still(n)},fade=t=in:st=${num(m.at)}:d=${num(fade)}:alpha=1[l${n}]`);
-      chain.push(`[s${n - 1}][l${n}]overlay=x=0:y='${yExpr(m, height)}':eval=frame:format=auto[s${n}]`);
+      chain.push(`[s${n - 1}][l${n}]overlay=x=0:y='${yExpr(m, height)}':eval=frame:format=rgb[s${n}]`);
     });
     chain.push(`[s${used.length - 1}]format=yuv420p[out]`);
     const out = path.join(dir, 'card.mp4');

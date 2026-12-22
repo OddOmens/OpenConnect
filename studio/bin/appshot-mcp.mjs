@@ -965,7 +965,7 @@ server.registerTool(
     title: 'Marketing: render a card',
     description:
       'Render a Marketing card to PNG, saved on this Mac, and show it. Stats cards (overview, reach, map, rating, review, milestone) take range, format 4x5|9x16, theme, hero, stats, list, pick. ' +
-      'Promo cards for one app (launch, hook, spotlight, cascade, number, quote, update, screens, feature, store, loved, reviews, highlight, rated, milestone, download) take format 1x1|4x5|9x16|16x9, style, accent, type, frame, badge, rating, numbers, headline, tagline, eyebrow, figure, figureLabel, milestone, cta, notes, shots, quotes, reviews, review. Empty text uses the template wording; \\n breaks lines; *stars* around words make them the accent. ' +
+      'Promo cards for one app (launch, hook, spotlight, cascade, number, quote, update, screens, feature, store, loved, reviews, highlight, rated, milestone, download, bleed, steps, versus, notify, wall, offer) take format 1x1|4x5|9x16|16x9, style, accent, type, frame, badge, rating, numbers, headline, tagline, eyebrow, figure, figureLabel, milestone, cta, notes, shots, quotes, reviews, review. Empty text uses the template wording; \\n breaks lines; *stars* around words make them the accent. ' +
       'For organic posts the hero cards work best (hook: a big text hook; spotlight: one phone with a zoomed detail; cascade: three phones; number: a giant stat; quote: a review as the headline) in aura or ink. ' +
       'video: true saves those six as a 6-second animated MP4 for Reels/TikTok/Shorts/X (the preview shown is the still). marketing_promo_material has caption facts.',
     inputSchema: {

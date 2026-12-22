@@ -9,7 +9,7 @@ import { ORIGIN } from './remote.mjs';
 
 export const STATS_TEMPLATES = ['overview', 'reach', 'map', 'rating', 'review', 'milestone'];
 export const ANIMATED_TEMPLATES = ['hook', 'launch', 'spotlight', 'cascade', 'number', 'quote'];
-export const PROMO_TEMPLATES = ['launch', 'hook', 'spotlight', 'cascade', 'number', 'quote', 'update', 'screens', 'feature', 'store', 'loved', 'reviews', 'highlight', 'rated', 'milestone', 'download'];
+export const PROMO_TEMPLATES = ['launch', 'hook', 'spotlight', 'cascade', 'number', 'quote', 'update', 'screens', 'feature', 'store', 'loved', 'reviews', 'highlight', 'rated', 'milestone', 'download', 'bleed', 'steps', 'versus', 'notify', 'wall', 'offer'];
 export const OUT_DIR = path.join(os.homedir(), '.openappshot', 'marketing');
 
 async function get(url, accept = 'application/json') {

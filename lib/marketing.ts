@@ -266,15 +266,21 @@ export function defaultCopy(t: PromoTemplateId, data: PromoData) {
     store: 'Now On The\n*App Store*',
     rated: data.rating != null && data.rating >= 4.5 && data.ratingCount > 0 ? '*Top Rated*\nOn The App Store' : `People Love\n*${data.name}*`,
     milestone: 'Thank *You!*',
+    bleed: hookLine(data.listing?.description ?? '') || `This is *${data.name}*`,
+    steps: `How *${data.name}*\nworks`,
+    versus: `*${data.name}*\nvs. the rest`,
+    notify: `Stay on top with\n*${data.name}*`,
+    wall: `Everything in\n*${data.name}*`,
+    offer: `Try *${data.name}*\ntoday`,
   }[t];
   const description = data.listing?.description ?? '';
   const tagline =
-    t === 'hook' || t === 'spotlight' || t === 'cascade' || t === 'number' || t === 'quote'
+    t === 'hook' || t === 'spotlight' || t === 'cascade' || t === 'number' || t === 'quote' || t === 'bleed' || t === 'steps' || t === 'versus'
       ? ''
       : t === 'milestone'
       ? `To everyone using ${data.name}.`
       : firstSentence(description);
   // Features lists the description's bullet points; What's New, the release notes.
-  const notes = t === 'feature' ? featureList(description).join('\n') : data.listing?.releaseNotes ?? '';
+  const notes = t === 'feature' || t === 'steps' || t === 'versus' || t === 'notify' ? featureList(description).join('\n') : data.listing?.releaseNotes ?? '';
   return { headline, tagline, cta: '', notes };
 }

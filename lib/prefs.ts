@@ -257,6 +257,12 @@ export const PROMO_TEMPLATES = {
   rated: 'Top Rated',
   milestone: 'Milestone',
   download: 'Download',
+  bleed: 'Full Screen',
+  steps: 'How It Works',
+  versus: 'Versus',
+  notify: 'Notifications',
+  wall: 'Screen Wall',
+  offer: 'Price Tag',
 } as const
 export type PromoTemplateId = keyof typeof PROMO_TEMPLATES
 

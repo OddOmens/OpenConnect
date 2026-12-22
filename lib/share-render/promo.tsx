@@ -1,5 +1,6 @@
 // Marketing promo cards: Launch, What's New, Screenshots, Features, App Store Page, Loved By,
-// Reviews, Review Highlight, Top Rated, Milestone and Download. Unlike the
+// Reviews, Review Highlight, Top Rated, Milestone, Download, Full Screen, How It Works, Versus,
+// Notifications, Screen Wall and Price Tag. Unlike the
 // stats cards these are made to sell the app, so they come in several styles and an accent
 // colour, and their wording can be overridden.
 
@@ -1903,6 +1904,408 @@ function Milestone({ data, images, o, p }: Props) {
   );
 }
 
+// --- More layouts: full-screen, steps, versus, notifications, screen wall, price tag ----------
+
+/** A screenshot covering a box, top-aligned (the top of an app's screen says the most). */
+function CoverShot({ shot, width, height, top = 0 }: { shot: { src: string; ratio: number }; width: number; height: number; top?: number }) {
+  const imgH = Math.max(height, width * shot.ratio);
+  const imgW = imgH / shot.ratio;
+  return (
+    <div style={{ display: 'flex', position: 'relative', width, height, overflow: 'hidden' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+      <img src={shot.src} width={imgW} height={imgH} style={{ position: 'absolute', left: (width - imgW) / 2, top: -top * (imgH - height) }} />
+    </div>
+  );
+}
+
+/** White type over a dark fade, whatever the style: for words laid over a screenshot. */
+const onPhoto = (p: Palette): Palette => ({
+  ...p,
+  fg: '#ffffff',
+  muted: 'rgba(255,255,255,0.78)',
+  highlight: mix(p.accent, '#ffffff', 0.4),
+  marker: undefined,
+  badgeBg: '#ffffff',
+  badgeFg: '#000000',
+  surface: 'rgba(0,0,0,0.38)',
+  border: 'rgba(255,255,255,0.16)',
+});
+
+/** The app's screen, edge to edge with no phone, and the words on a dark fade at the bottom. */
+function FullScreen(props: Props) {
+  const { data, images, o, p } = props;
+  const shot = images.screenshots[0];
+  if (!shot) return <Hook {...props} o={{ ...o, template: 'hook' }} />;
+  const f = heroFrame(o.format);
+  const headline = headlineOf(data, o);
+  const sub = o.tagline ?? '';
+  const q = onPhoto(p);
+  const bg: React.CSSProperties = p.layer && p.layer !== 'bg' ? { opacity: 0 } : {};
+  if (f.landscape) {
+    // The screen fills the right of the card; the words sit beside it on the style's background.
+    const shotW = 760;
+    const colW = f.W - shotW - f.pad * 2 - 60;
+    return (
+      <Canvas format={o.format} p={p} pad={f.pad}>
+        <div style={{ display: 'flex', position: 'absolute', right: 0, top: 0, ...bg }}>
+          <CoverShot shot={shot} width={shotW} height={f.H} />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between', width: colW }}>
+          <div style={{ display: 'flex', ...vis(p, 'brand') }}><AppLine data={data} icon={images.icon} p={p} size={f.lineSize} /></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: f.gap }}>
+            <Part id="head" p={p}><Headline text={headline} size={116} width={colW} p={p} lines={4} long /></Part>
+            {sub && <Part id="extra" p={p} wide><Tagline text={sub} size={34} p={p} lines={3} /></Part>}
+            {o.showBadge && <Part id="sub" p={p}><Badge p={p} cta={o.cta} /></Part>}
+          </div>
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      </Canvas>
+    );
+  }
+  const colW = f.W - f.pad * 2;
+  const headSize = f.square ? 88 : f.tall ? 128 : 112;
+  const subSize = f.square ? 28 : f.tall ? 38 : 32;
+  return (
+    <Canvas format={o.format} p={q} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, ...bg }}>
+        <CoverShot shot={shot} width={f.W} height={f.H} />
+      </div>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: f.W, height: f.H, backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 38%, rgba(0,0,0,0.72) 68%, rgba(0,0,0,0.9) 100%)', ...bg }} />
+      {/* The app's name on a dark pill over the status bar. */}
+      <div style={{ display: 'flex', alignSelf: 'flex-start', padding: `${f.lineSize * 0.16}px ${f.lineSize * 0.4}px ${f.lineSize * 0.16}px ${f.lineSize * 0.16}px`, borderRadius: f.lineSize, background: 'rgba(0,0,0,0.45)', ...vis(p, 'brand') }}>
+        <AppLine data={data} icon={images.icon} p={q} size={f.lineSize * 0.8} />
+      </div>
+      <div style={{ display: 'flex', flex: 1 }} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: f.gap * 0.8, width: colW }}>
+        <Part id="head" p={p}><Headline text={headline} size={headSize} width={colW} p={q} lines={3} long /></Part>
+        {sub && <Part id="extra" p={p} wide><Tagline text={sub} size={subSize} p={q} lines={2} /></Part>}
+        {o.showBadge && <Part id="sub" p={p}><div style={{ display: 'flex', marginTop: f.gap * 0.3 }}><Badge p={q} cta={o.cta} scale={f.square ? 0.8 : f.tall ? 1 : 0.9} /></div></Part>}
+      </div>
+    </Canvas>
+  );
+}
+
+/** The lines a card lists (steps, rows, notifications): the card's own, else the description's features. */
+const listLines = (data: PromoData, o: PromoOptions, max: number) =>
+  noteBullets(o.notes ?? featureList(data.listing?.description ?? '').join('\n'), max);
+
+/** How it works: up to three numbered steps, each a phone with its words under it. */
+function Steps(props: Props) {
+  const { data, images, o, p } = props;
+  const f = heroFrame(o.format);
+  const steps = listLines(data, o, 3);
+  if (!steps.length) return <Screens {...props} o={{ ...o, template: 'screens' }} />;
+  const shots = images.screenshots;
+  const n = steps.length;
+  const headline = headlineOf(data, o);
+  const inner = f.W - f.pad * 2;
+  const gap = f.landscape ? 64 : f.square ? 28 : 20;
+  const colW = (inner - gap * (n - 1)) / n;
+  const headSize = f.landscape ? 96 : f.square ? 76 : f.tall ? 116 : 96;
+  const fs = f.landscape ? 32 : f.square ? 24 : f.tall ? 34 : 28;
+  const dot = Math.round(fs * 1.9);
+  const footerSize = f.square ? 60 : f.tall ? 84 : 72;
+  const ratio = shots[0]?.ratio ?? 2.165;
+  // The phones get what's left once the headline, the words under them and the footer have their room.
+  const textBelow = dot + 16 + fs * 1.35 * 3 + 18;
+  const room = f.H - f.top - f.pad - headlineHeight(headline, headSize, inner, 2) - f.gap * 2 - footerSize - 40 - textBelow;
+  // Portrait cards are narrow for three phones: they fill their column (on 9:16 they may lean into the
+  // gap a little), so they don't sit small in a lot of empty card.
+  const phoneW = shots.length ? Math.floor(Math.min(colW * (f.landscape ? 0.62 : f.tall ? 1.04 : f.square ? 0.86 : 0.96), room / (ratio + 0.07))) : 0;
+  const ids: LayerId[] = ['phone1', 'phone2', 'phone3'];
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      <Part id="head" p={p}><Headline text={headline} size={headSize} width={inner} p={p} align="center" lines={2} /></Part>
+      <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center', gap, marginTop: f.gap }}>
+        {steps.map((s, i) => (
+          <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: colW, gap: 16, ...vis(p, ids[i]) }}>
+            {phoneW > 0 && <Phone shot={shots[i % shots.length]} width={phoneW} p={p} shadow />}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: dot, height: dot, marginTop: phoneW ? 8 : 0, borderRadius: dot, background: p.accent, color: p.onAccent, fontSize: dot * 0.52, fontWeight: 800 }}>{i + 1}</div>
+            <div style={{ display: 'block', width: colW, fontSize: fs, lineHeight: 1.35, textAlign: 'center', fontWeight: 600, lineClamp: 3 }}>{s}</div>
+          </div>
+        ))}
+      </div>
+      <Part id="sub" p={p} wide><div style={{ display: 'flex', flexDirection: 'column', flex: 1, paddingTop: 32 }}><Footer data={data} icon={images.icon} o={o} p={p} size={footerSize} /></div></Part>
+    </Canvas>
+  );
+}
+
+/** A tick in an accent circle, or a cross in a quiet one. */
+function Mark({ yes, size, p }: { yes: boolean; size: number; p: Palette }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: size, height: size, borderRadius: size, background: yes ? p.accent : 'transparent', border: yes ? 'none' : `${Math.max(2, size * 0.06)}px solid ${p.border}` }}>
+      <svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none" stroke={yes ? p.onAccent : p.muted} strokeWidth={yes ? 3.2 : 2.6} strokeLinecap="round" strokeLinejoin="round">
+        {yes ? <path d="M20 6 9 17l-5-5" /> : <path d="M18 6 6 18M6 6l12 12" />}
+      </svg>
+    </div>
+  );
+}
+
+/** A comparison: what the app does, ticked for it and crossed for "other apps". */
+function Versus(props: Props) {
+  const { data, images, o, p } = props;
+  const f = heroFrame(o.format);
+  const max = { '1x1': 4, '4x5': 6, '9x16': 7, '16x9': 5 }[o.format];
+  const rows = listLines(data, o, max);
+  if (!rows.length) return <Download {...props} o={{ ...o, template: 'download' }} />;
+  const headline = headlineOf(data, o);
+  const others = o.eyebrow || 'Other apps';
+  const tableW = f.landscape ? 1020 : f.W - f.pad * 2;
+  const fs = f.landscape ? 32 : f.square ? 27 : f.tall ? 36 : 31;
+  const rowH = Math.round(fs * 1.3 * 2 + fs * 0.9);
+  const colW = Math.round(fs * 5.6);
+  const markSize = Math.round(fs * 1.45);
+  const headH = Math.round(fs * 3.4);
+  const labelW = tableW - colW * 2 - fs * 1.6;
+  const footerSize = f.square ? 60 : f.tall ? 88 : 76;
+  const headSize = f.landscape ? 110 : f.square ? 80 : f.tall ? 124 : 100;
+  const cell = (child: React.ReactNode, i: number) => (
+    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: rowH, borderTop: i ? `2px solid ${p.border}` : 'none' }}>{child}</div>
+  );
+  const table = (
+    <div style={{ display: 'flex', width: tableW, padding: `0 ${fs * 0.8}px ${fs * 0.5}px`, borderRadius: 36, background: p.surface, border: `2px solid ${p.border}` }}>
+      <div style={{ display: 'flex', flexDirection: 'column', width: labelW }}>
+        <div style={{ display: 'flex', height: headH }} />
+        {rows.map((r, i) => cell(<div style={{ display: 'block', width: labelW - fs * 0.6, fontSize: fs, lineHeight: 1.3, fontWeight: 600, lineClamp: 2 }}>{r}</div>, i))}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', width: colW }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', height: headH, paddingBottom: fs * 0.6, fontSize: fs * 0.8, color: p.muted, fontWeight: 600, textAlign: 'center' }}>{others}</div>
+        {rows.map((_, i) => cell(<Mark yes={false} size={markSize} p={p} />, i))}
+      </div>
+      {/* The app's column, lifted on its own colour. */}
+      <div style={{ display: 'flex', flexDirection: 'column', width: colW, marginTop: -fs * 0.6, paddingTop: fs * 0.6, borderRadius: 28, background: rgba(p.accent, 0.14), border: `3px solid ${rgba(p.accent, 0.55)}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: headH }}>
+          <AppIcon src={images.icon} size={Math.round(headH * 0.7)} p={p} />
+        </div>
+        {rows.map((_, i) => cell(<Mark yes size={markSize} p={p} />, i))}
+      </div>
+    </div>
+  );
+  if (f.landscape) {
+    return (
+      <Canvas format={o.format} p={p} pad={f.pad}>
+        <div style={{ display: 'flex', flex: 1, alignItems: 'center', gap: 80 }}>
+          <div style={{ display: 'flex', flex: 1 }}><Headline text={headline} size={headSize} width={f.W - f.pad * 2 - tableW - 80} p={p} lines={4} /></div>
+          {table}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 32 }}><Footer data={data} icon={images.icon} o={o} p={p} size={footerSize} /></div>
+      </Canvas>
+    );
+  }
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'center', gap: f.gap * 1.4 }}>
+        <Headline text={headline} size={headSize} width={tableW} p={p} lines={3} />
+        {table}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 36 }}><Footer data={data} icon={images.icon} o={o} p={p} size={footerSize} /></div>
+    </Canvas>
+  );
+}
+
+/** One notification as the Lock Screen shows it. */
+function Notification({ data, icon, text, when, width, fs, p }: { data: PromoData; icon: string | null; text: string; when: string; width: number; fs: number; p: Palette }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: fs * 0.75, width, padding: fs * 0.75, borderRadius: fs * 1.5, background: p.surface, border: `2px solid ${p.border}` }}>
+      <AppIcon src={icon} size={Math.round(fs * 2.3)} p={p} />
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: fs * 0.15 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, fontSize: fs }}>
+          <span style={{ fontWeight: 700 }}>{data.name}</span>
+          <span style={{ color: p.muted, fontSize: fs * 0.85 }}>{when}</span>
+        </div>
+        <div style={{ display: 'block', fontSize: fs, lineHeight: 1.3, color: p.fg, lineClamp: 2 }}>{text}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A Lock Screen: the time, the app's notifications stacked under it, and the words at the bottom. */
+function Notify({ data, images, o, p }: Props) {
+  const f = heroFrame(o.format);
+  const max = f.square ? 2 : 3;
+  const lines = listLines(data, o, max);
+  const notes = lines.length ? lines : [tagline(data, o) || `${data.name} is on the App Store`];
+  const headline = headlineOf(data, o);
+  const sub = tagline(data, o);
+  const now = new Date();
+  const day = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const WHEN = ['now', '2m ago', '9m ago'];
+  const ids: LayerId[] = ['head', 'extra', 'sub'];
+  const clockSize = f.landscape ? 190 : f.square ? 170 : f.tall ? 260 : 220;
+  const fs = f.landscape ? 30 : f.square ? 28 : f.tall ? 36 : 32;
+  const headSize = f.landscape ? 104 : f.square ? 76 : f.tall ? 116 : 96;
+  const lockW = f.landscape ? 820 : f.W - f.pad * 2;
+  const lock = (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: lockW, gap: fs * 0.55 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: fs, ...vis(p, 'brand') }}>
+        <div style={{ display: 'flex', fontSize: fs * 1.1, fontWeight: 600, color: p.muted }}>{day}</div>
+        <div style={{ display: 'flex', fontSize: clockSize, fontWeight: 700, letterSpacing: -clockSize * 0.04, lineHeight: 1 }}>9:41</div>
+      </div>
+      {notes.map((t, i) => (
+        <div key={i} style={{ display: 'flex', ...vis(p, ids[i]) }}>
+          <Notification data={data} icon={images.icon} text={t} when={WHEN[i]} width={lockW} fs={fs} p={p} />
+        </div>
+      ))}
+    </div>
+  );
+  const words = (w: number) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: f.gap * 0.7, width: w, ...vis(p, 'brand') }}>
+      <Headline text={headline} size={headSize} width={w} p={p} lines={3} align={f.landscape ? 'left' : 'center'} />
+      {sub && !f.square && <Tagline text={sub} size={f.tall ? 36 : 30} p={p} lines={2} align={f.landscape ? 'left' : 'center'} />}
+      {o.showBadge && <div style={{ display: 'flex', justifyContent: f.landscape ? 'flex-start' : 'center' }}><Badge p={p} cta={o.cta} scale={f.square ? 0.75 : 0.9} /></div>}
+    </div>
+  );
+  if (f.landscape) {
+    return (
+      <Canvas format={o.format} p={p} pad={f.pad} row>
+        <div style={{ display: 'flex', flex: 1, alignItems: 'center' }}>{words(f.W - f.pad * 2 - lockW - 90)}</div>
+        <div style={{ display: 'flex', alignItems: 'center', marginLeft: 90 }}>{lock}</div>
+      </Canvas>
+    );
+  }
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top - (f.tall ? 40 : 0)}px ${f.pad}px ${f.pad}px`}>
+      <div style={{ display: 'flex', justifyContent: 'center' }}>{lock}</div>
+      <div style={{ display: 'flex', flex: 1 }} />
+      {words(f.W - f.pad * 2)}
+    </Canvas>
+  );
+}
+
+/** A tilted wall of the app's screens, with the icon, words and badge on a panel in the middle. */
+function Wall(props: Props) {
+  const { data, images, o, p } = props;
+  const shots = images.screenshots;
+  if (!shots.length) return <Download {...props} o={{ ...o, template: 'download' }} />;
+  const f = heroFrame(o.format);
+  const headline = headlineOf(data, o);
+  const sub = tagline(data, o);
+  const bgLayer = !p.layer || p.layer === 'bg';
+  // Columns of screens, every other one half a screen lower, tilted as one board. Each tile is
+  // placed by hand and only the ones that land on the card are drawn (a board of off-card
+  // images is slow and gave the rasteriser trouble).
+  const tileW = f.landscape ? 300 : f.tall ? 300 : 260;
+  const tileH = tileW * shots[0].ratio;
+  const gap = Math.round(tileW * 0.1);
+  const angle = (-14 * Math.PI) / 180;
+  const reach = Math.hypot(f.W, f.H) / 2 + Math.hypot(tileW, tileH) / 2;
+  const half = Math.ceil(reach / (tileW + gap)) + 1;
+  const tiles: { x: number; y: number; s: (typeof shots)[number] }[] = [];
+  for (let c = -half; c <= half; c++) {
+    const rowsHalf = Math.ceil(reach / (tileH + gap)) + 1;
+    for (let r = -rowsHalf; r <= rowsHalf; r++) {
+      // The tile's centre on the untilted board, around the card's centre…
+      const bx = c * (tileW + gap);
+      const by = r * (tileH + gap) + (c % 2 ? (tileH + gap) / 2 : 0);
+      // …and where the tilt puts it: drawn only when some of it is on the card.
+      const x = bx * Math.cos(angle) - by * Math.sin(angle);
+      const y = bx * Math.sin(angle) + by * Math.cos(angle);
+      const edge = Math.hypot(tileW, tileH) / 2;
+      if (Math.abs(x) - edge > f.W / 2 || Math.abs(y) - edge > f.H / 2) continue;
+      const i = ((((c * 5 + r * 3) % shots.length) + shots.length) % shots.length);
+      tiles.push({ x: f.W / 2 + x - tileW / 2, y: f.H / 2 + y - tileH / 2, s: shots[i] });
+    }
+  }
+  const board = tiles.map((t, i) => (
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+    <img key={i} src={t.s.src} width={tileW} height={tileH} style={{ position: 'absolute', left: t.x, top: t.y, width: tileW, height: tileH, borderRadius: tileW * 0.09, transform: 'rotate(-14deg)' }} />
+  ));
+  const panelW = f.landscape ? 1000 : f.W - f.pad * 2 - (f.square ? 40 : 60);
+  const inner = panelW - (f.square ? 100 : 140);
+  const iconSize = f.square ? 120 : f.tall ? 190 : f.landscape ? 150 : 160;
+  const headSize = f.square ? 76 : f.tall ? 104 : f.landscape ? 92 : 92;
+  return (
+    <Canvas format={o.format} p={p} pad={0}>
+      {bgLayer && board}
+      {bgLayer && <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: f.W, height: f.H, background: rgba(p.background, 0.35) }} />}
+      <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        {/* The panel's own colour is part of the background layer; what's on it rises in on its own. */}
+        <div
+          style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center', width: panelW, gap: f.gap * 0.8, padding: `${f.square ? 56 : 80}px ${(panelW - inner) / 2 - 3}px`, borderRadius: 64,
+            // No CSS shadow: resvg can crash the whole process on a box-shadow's blur filter.
+            border: `3px solid ${bgLayer ? rgba(p.fg, 0.12) : 'transparent'}`,
+            ...(bgLayer ? { backgroundColor: p.background, ...(p.image ? { backgroundImage: p.image } : {}) } : {}),
+          }}
+        >
+          <Part id="brand" p={p}><AppIcon src={images.icon} size={iconSize} p={p} /></Part>
+          <Part id="head" p={p}><Headline text={headline} size={headSize} width={inner} p={p} align="center" lines={3} /></Part>
+          {sub && <Part id="extra" p={p} wide><Tagline text={sub} size={f.square ? 26 : f.tall ? 34 : 30} p={p} align="center" lines={2} /></Part>}
+          {o.showBadge && <Part id="sub" p={p}><Badge p={p} cta={o.cta} scale={f.square ? 0.8 : 0.95} /></Part>}
+        </div>
+      </div>
+    </Canvas>
+  );
+}
+
+/** The price on a swing tag (with the old one struck out, when typed), over the phones. */
+function PriceTag(props: Props) {
+  const { data, images, o, p } = props;
+  const price = data.listing?.price || '';
+  const figure = o.figure || price;
+  if (!figure) return <Download {...props} o={{ ...o, template: 'download' }} />;
+  const f = heroFrame(o.format);
+  const free = /^free$/i.test(figure);
+  const eyebrow = o.eyebrow ?? (free ? 'FREE TO DOWNLOAD' : 'ON THE APP STORE');
+  const headline = headlineOf(data, o);
+  const sub = o.tagline ?? '';
+  const was = o.figureLabel ?? '';
+  const shots = images.screenshots.slice(0, 2);
+  const tagSize = f.landscape ? 170 : f.square ? 130 : f.tall ? 200 : 170;
+  const fit = Math.min(tagSize, Math.floor((f.colW * 0.82) / (figure.length * 0.6)));
+  const headSize = f.landscape ? 96 : f.square ? 74 : f.tall ? 104 : 90;
+  const hole = Math.round(fit * 0.2);
+  const tag = (
+    <div style={{ display: 'flex', alignItems: 'center', alignSelf: 'flex-start', gap: fit * 0.3, marginLeft: 12, padding: `${fit * 0.12}px ${fit * 0.4}px ${fit * 0.12}px ${fit * 0.3}px`, borderRadius: fit * 0.2, background: p.accent, color: p.onAccent, transform: 'rotate(-5deg)' }}>
+      <div style={{ display: 'flex', width: hole, height: hole, borderRadius: hole, background: p.background, border: `${Math.max(3, hole * 0.15)}px solid ${rgba(p.onAccent, 0.5)}` }} />
+      <div style={{ display: 'flex', fontSize: fit, fontWeight: 800, letterSpacing: -fit * 0.04, lineHeight: 1.05 }}>{figure}</div>
+    </div>
+  );
+  const text = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: f.colW, gap: f.gap * 0.8 }}>
+      <Part id="brand" p={p}><Eyebrow p={p} size={f.square ? 20 : f.tall ? 28 : 24}>{eyebrow}</Eyebrow></Part>
+      <Part id="extra" p={p}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: fit * 0.3, marginTop: f.gap * 0.3 }}>
+          {tag}
+          {was && (
+            <div style={{ display: 'flex', position: 'relative', fontSize: fit * 0.45, fontWeight: 700, color: p.muted }}>
+              {was}
+              <div style={{ display: 'flex', position: 'absolute', left: -6, right: -6, top: '52%', height: Math.max(4, fit * 0.04), background: p.muted, transform: 'rotate(-8deg)' }} />
+            </div>
+          )}
+        </div>
+      </Part>
+      <Part id="head" p={p}><Headline text={headline} size={headSize} width={f.colW} p={p} lines={3} /></Part>
+      {sub && <Part id="sub" p={p} wide><Tagline text={sub} size={f.square ? 28 : f.tall ? 38 : 32} p={p} lines={2} /></Part>}
+      {f.side && o.showBadge && <Part id="sub" p={p}><Badge p={p} cta={o.cta} scale={f.square ? 0.8 : 0.95} /></Part>}
+    </div>
+  );
+  const textH = f.lineSize + f.gap + 60 + fit * 1.3 + f.gap + headlineHeight(headline, headSize, f.colW, 3) + (sub ? 90 : 0) + f.gap * 2;
+  const phoneW = f.landscape ? 480 : f.square ? 400 : f.tall ? 620 : 520;
+  return (
+    <Canvas format={o.format} p={p} pad={`${f.top}px ${f.pad}px ${f.pad}px`}>
+      {shots.length > 0 &&
+        (f.side ? (
+          <PhonePair shots={shots} width={phoneW} p={p} left={f.pad + f.colW + (f.landscape ? 120 : 40)} top={f.landscape ? 170 : 250} canvasW={f.W} backRight />
+        ) : (
+          <PhonePair shots={shots} width={phoneW} p={p} left={f.W - phoneW - (f.tall ? 40 : 30)} top={Math.min(Math.max(f.top + textH + 40, f.H * 0.44), f.H * (f.tall ? 0.64 : 0.62))} canvasW={f.W} />
+        ))}
+      {f.side ? (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+          <HeroHeader {...props} f={f} />
+          {text}
+          <div style={{ display: 'flex', height: 1 }} />
+        </div>
+      ) : (
+        <>
+          <HeroHeader {...props} f={f} />
+          <div style={{ display: 'flex', marginTop: f.gap }}>{text}</div>
+        </>
+      )}
+    </Canvas>
+  );
+}
+
 const TEMPLATES: Record<PromoTemplateId, (props: Props) => React.ReactElement> = {
   launch: Launch,
   hook: Hook,
@@ -1920,6 +2323,12 @@ const TEMPLATES: Record<PromoTemplateId, (props: Props) => React.ReactElement> =
   store: Store,
   rated: Rated,
   milestone: Milestone,
+  bleed: FullScreen,
+  steps: Steps,
+  versus: Versus,
+  notify: Notify,
+  wall: Wall,
+  offer: PriceTag,
 };
 
 export function PromoCard({ data, images, o }: { data: PromoData; images: PromoImages; o: PromoOptions }) {

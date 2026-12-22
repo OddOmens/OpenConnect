@@ -93,7 +93,7 @@ export function postCopy(t: PromoTemplateId, f: PostFacts, card: PostCard): Post
   const linkShort = f.storeUrl ?? ''
   const rated = f.rating != null && f.ratingCount >= 3 ? `Rated ${f.rating.toFixed(1)}★ from ${f.ratingCount.toLocaleString('en-US')} ratings.` : ''
   const notes = (card.notes ? card.notes.split('\n').map((l) => l.trim()).filter(Boolean) : f.notes).slice(0, 4)
-  const features = (t === 'feature' && card.notes ? card.notes.split('\n').map((l) => l.trim()).filter(Boolean) : f.features).slice(0, 4)
+  const features = ((t === 'feature' || t === 'steps' || t === 'versus' || t === 'notify') && card.notes ? card.notes.split('\n').map((l) => l.trim()).filter(Boolean) : f.features).slice(0, 4)
 
   let caption: string
   let short: string
@@ -171,6 +171,41 @@ export function postCopy(t: PromoTemplateId, f: PostFacts, card: PostCard): Post
       short = `${sentence(head)} ${tag}`.trim()
       alt = `${f.name}'s App Store page${rated ? `, ${rated.toLowerCase()}` : ''}.`
       break
+    case 'bleed':
+      caption = [sentence(head), tag, link].filter(Boolean).join('\n\n')
+      short = `${sentence(head)} ${tag}`.trim()
+      alt = `A full-screen view of ${f.name} with the words “${head}”.`
+      break
+    case 'steps': {
+      const steps = features.slice(0, 3)
+      caption = [`How ${f.name} works:`, steps.map((s, i) => `${i + 1}. ${s}`).join('\n'), link].filter(Boolean).join('\n\n')
+      short = `How ${f.name} works: ${steps.map((s, i) => `${i + 1}) ${s.replace(/[.:]$/, '')}`).join(' ')}`
+      alt = `${f.name} in ${steps.length} steps, each with an iPhone screenshot: ${steps.join('; ')}.`
+      break
+    }
+    case 'versus':
+      caption = [sentence(head), features.map((x) => `✓ ${x}`).join('\n'), link].filter(Boolean).join('\n\n')
+      short = `${sentence(head)} ${features.slice(0, 3).map((x) => `✓ ${x.replace(/[.:]$/, '')}`).join(' ')}`
+      alt = `A comparison table: ${f.name} ticks ${features.join(', ')}; other apps are crossed out.`
+      break
+    case 'notify':
+      caption = [sentence(head), tag, features.length ? bullets(features.slice(0, 3)) : '', link].filter(Boolean).join('\n\n')
+      short = `${sentence(head)} ${tag}`.trim()
+      alt = `An iPhone Lock Screen showing notifications from ${f.name}${features.length ? `: ${features.slice(0, 3).join('; ')}` : ''}.`
+      break
+    case 'wall':
+      caption = [sentence(head), tag, link].filter(Boolean).join('\n\n')
+      short = `${sentence(head)} ${tag}`.trim()
+      alt = `A tilted wall of ${f.name} screenshots behind its icon and the words “${head}”.`
+      break
+    case 'offer': {
+      const price = card.figure || f.price || ''
+      const was = card.figureLabel ? ` (was ${card.figureLabel})` : ''
+      caption = [sentence(head), price ? `${price}${was} on the App Store.` : '', tag, f.storeUrl ?? ''].filter(Boolean).join('\n\n')
+      short = `${sentence(head)}${price ? ` ${price}${was}.` : ''}`
+      alt = `A price tag reading “${price}”${was ? `, the old price ${card.figureLabel} struck out` : ''}, with ${f.name} on iPhones.`
+      break
+    }
     default: // launch
       caption = [sentence(head), tag, features.length ? bullets(features.slice(0, 3)) : '', link].filter(Boolean).join('\n\n')
       short = `${sentence(head)} ${tag}`.trim()

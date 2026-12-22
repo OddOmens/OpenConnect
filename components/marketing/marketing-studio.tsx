@@ -9,7 +9,7 @@ import { AllCardsPanel, StatsCardEditor, StatsCardPanel, USES_RANGE } from './st
 import { ANIMATED_TEMPLATES, hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
 import {
   AlertTriangle, Award, Clapperboard, Download, Globe, Heart, Images, LayoutDashboard, ListChecks, Loader2, Map as MapIcon, Maximize2, MessageSquareQuote, PartyPopper,
-  Crosshair, Hash, Layers, Megaphone, Quote, TextQuote, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy, X,
+  Crosshair, Hash, Layers, Megaphone, Quote, TextQuote, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy, X, Maximize, ListOrdered, Scale, BellRing, LayoutGrid, Tag,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -51,6 +51,12 @@ const PROMO_ICONS: Record<PromoTemplateId, React.ElementType> = {
   store: Store,
   rated: Award,
   milestone: PartyPopper,
+  bleed: Maximize,
+  steps: ListOrdered,
+  versus: Scale,
+  notify: BellRing,
+  wall: LayoutGrid,
+  offer: Tag,
 }
 
 const ASPECT: Record<PromoFormatId, string> = {

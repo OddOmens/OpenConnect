@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 //   /api/marketing?app=<id|all>&t=overview|reach|map|rating|review|milestone&range=30d&format=4x5&theme=dark
 // Either kind takes &preview=1 (or &preview=s, smaller still) for a smaller image (the Marketing page's grid).
 // Promo cards for one app, from its App Store listing:
-//   /api/marketing?app=<id>&t=launch|hook|update|screens|feature|store|loved|reviews|highlight|rated|milestone|download
+//   /api/marketing?app=<id>&t=launch|hook|update|screens|feature|store|loved|reviews|highlight|rated|milestone|download|bleed|steps|versus|notify|wall|offer
 //     &format=1x1|4x5|9x16|16x9&style=aura|ink|gradient|bold|glow|light|studio
 //     &accent=3b82f6|auto (auto, the default: the app icon's colour) &type=sans|serif
 //     (*stars* in h= mark the headline's accent words)

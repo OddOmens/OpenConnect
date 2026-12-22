@@ -8,7 +8,7 @@ import {
   AUTO_ACCENT, PROMO_ACCENTS, PROMO_FORMATS, PROMO_FRAMES, PROMO_NUMBERS, type PromoNumberId, PROMO_STYLES, PROMO_TEMPLATES, PROMO_TYPES, REVIEW_COUNTS,
   type PromoCardSettings, type PromoFormatId, type PromoStyleId, type PromoTemplateId, type PromoTypeId, type ReviewCount, type UiPrefs,
 } from '@/lib/prefs'
-import { ANIMATED_TEMPLATES, PROMO_USES, videoUrl, type PromoTextKey, type ResolvedPromo } from '@/lib/promo-settings'
+import { ANIMATED_TEMPLATES, OWN_NOTES, PROMO_USES, videoUrl, type PromoTextKey, type ResolvedPromo } from '@/lib/promo-settings'
 import { BADGES, MILESTONES, badgeOf, milestoneOf, pickMilestone, type BadgeId, type MilestoneId } from '@/lib/milestones'
 import { postCopy } from '@/lib/post-copy'
 import { fmtDate } from '@/lib/format'
@@ -23,6 +23,15 @@ type TextKey = PromoTextKey
 const TEXT_LABELS: Record<TextKey, string> = {
   headline: 'Headline', tagline: 'Tagline', eyebrow: 'Small line on top', figure: 'Big number', figureLabel: 'Under the number', cta: 'Button text', notes: 'Release notes',
 }
+// Some templates use a field for something of their own.
+const OWN_LABELS: Partial<Record<PromoTemplateId, Partial<Record<TextKey, string>>>> = {
+  feature: { notes: 'Features' },
+  steps: { notes: 'Steps, one per line (up to 3)' },
+  versus: { notes: 'Rows, one per line', eyebrow: 'The other column' },
+  notify: { notes: 'Notifications, one per line' },
+  offer: { figure: 'Price', figureLabel: 'Old price (struck out)' },
+}
+const MULTI_ROWS = ['Release notes', ...Object.values(OWN_LABELS).map((l) => l.notes).filter(Boolean)]
 const TEXT_MAX: Record<TextKey, number> = { headline: 120, tagline: 240, eyebrow: 60, figure: 12, figureLabel: 60, cta: 40, notes: 1200 }
 
 export function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
@@ -111,7 +120,7 @@ export function TextField({ label, value, placeholder, multiline, maxLength, onC
     <label className="block space-y-1">
       <span className="text-xs text-muted-foreground">{label}</span>
       {multiline ? (
-        <textarea value={draft} onChange={(e) => change(e.target.value)} placeholder={placeholder} maxLength={maxLength} rows={label === 'Release notes' || label === 'Features' ? 5 : 3} className={cn(textareaCls, 'resize-y')} />
+        <textarea value={draft} onChange={(e) => change(e.target.value)} placeholder={placeholder} maxLength={maxLength} rows={MULTI_ROWS.includes(label) ? 5 : 3} className={cn(textareaCls, 'resize-y')} />
       ) : (
         <input value={draft} onChange={(e) => change(e.target.value)} placeholder={placeholder} maxLength={maxLength} className={inputCls} />
       )}
@@ -274,11 +283,13 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
   const placeholder = (k: TextKey) => {
     // The toolbar's notes are release notes, not a feature list.
     const shared = k === 'headline' || k === 'tagline' || k === 'cta' || k === 'notes' ? k : null
-    const fromAll = !shared || (template === 'feature' && k === 'notes') ? undefined : appCopy[shared]
+    const fromAll = !shared || (OWN_NOTES.includes(template) && k === 'notes') ? undefined : appCopy[shared]
     if (fromAll) return fromAll
     const own = shared ? info?.copy[template]?.[shared] : undefined
     if (k === 'cta') return 'Download on the App Store'
-    if (k === 'eyebrow') return template === 'launch' ? 'NEW ON THE APP STORE' : template === 'update' ? `WHAT'S NEW${info?.facts?.version ? ` · ${info.facts.version}` : ''}` : 'MILESTONE'
+    if (k === 'eyebrow') return template === 'launch' ? 'NEW ON THE APP STORE' : template === 'update' ? `WHAT'S NEW${info?.facts?.version ? ` · ${info.facts.version}` : ''}` : template === 'versus' ? 'Other apps' : template === 'offer' ? (info?.facts?.price === 'Free' ? 'FREE TO DOWNLOAD' : 'ON THE APP STORE') : 'MILESTONE'
+    if (template === 'offer' && k === 'figure') return info?.facts?.price || 'e.g. Free'
+    if (template === 'offer' && k === 'figureLabel') return 'None. e.g. $4.99 to show a lower price'
     if (k === 'figure' || k === 'figureLabel') {
       const m = template === 'milestone' && info?.facts ? pickMilestone(resolved.milestone, info.facts.milestone, { downloads: resolved.numbers.includes('downloads'), countries: resolved.numbers.includes('countries') }) : null
       if (m) return k === 'figure' ? m.value : m.label
@@ -479,7 +490,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
           {uses.text.map((k) => (
             <TextField
               key={`${template}-${k}`}
-              label={k === 'notes' && template === 'feature' ? 'Features' : TEXT_LABELS[k]}
+              label={OWN_LABELS[template]?.[k] ?? TEXT_LABELS[k]}
               value={own[k] ?? ''}
               placeholder={placeholder(k)}
               multiline={k === 'headline' || k === 'notes' || k === 'tagline'}

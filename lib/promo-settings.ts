@@ -30,7 +30,16 @@ export const PROMO_USES: Record<PromoTemplateId, Uses> = {
   store: u(['headline', 'tagline', 'cta'], 3, { rating: true, numbers: true }),
   rated: u(['figure', 'figureLabel', 'headline', 'tagline', 'cta'], 0, { numbers: true }),
   milestone: u(['eyebrow', 'figure', 'figureLabel', 'headline', 'tagline', 'cta'], 0, { numbers: true }),
+  bleed: u(['headline', 'tagline', 'cta'], 1),
+  steps: u(['headline', 'notes', 'cta'], 3),
+  versus: u(['headline', 'eyebrow', 'notes', 'cta'], 0),
+  notify: u(['headline', 'tagline', 'notes', 'cta'], 0),
+  wall: u(['headline', 'tagline', 'cta'], 6),
+  offer: u(['eyebrow', 'figure', 'figureLabel', 'headline', 'tagline', 'cta'], 2),
 }
+
+/** Templates whose notes are their own list (features, steps, rows, notifications), not the toolbar's release notes. */
+export const OWN_NOTES: PromoTemplateId[] = ['feature', 'steps', 'versus', 'notify']
 
 export interface ResolvedPromo {
   style: NonNullable<PromoCardSettings['style']>
@@ -78,8 +87,9 @@ export function resolvePromo(mk: Marketing, appId: string, t: PromoTemplateId, t
     headline: set(own.headline) ?? set(all.headline),
     tagline: set(own.tagline) ?? set(all.tagline),
     cta: set(own.cta) ?? set(all.cta),
-    // The toolbar's notes are release notes (What's New); Features' list is its own.
-    notes: t === 'update' ? set(own.notes) ?? set(all.notes) : t === 'feature' ? set(own.notes) : undefined,
+    // The toolbar's notes are release notes (What's New); Features', How It Works', Versus' and
+    // Notifications' lists are their own.
+    notes: t === 'update' ? set(own.notes) ?? set(all.notes) : OWN_NOTES.includes(t) ? set(own.notes) : undefined,
     eyebrow: set(own.eyebrow),
     figure: set(own.figure),
     figureLabel: set(own.figureLabel),
@@ -93,7 +103,7 @@ export function resolvePromo(mk: Marketing, appId: string, t: PromoTemplateId, t
 }
 
 /** The promo templates that also come as an animated MP4 (/api/marketing/video). */
-export const ANIMATED_TEMPLATES: PromoTemplateId[] = ['hook', 'launch', 'spotlight', 'cascade', 'number', 'quote']
+export const ANIMATED_TEMPLATES: PromoTemplateId[] = ['hook', 'launch', 'spotlight', 'cascade', 'number', 'quote', 'bleed', 'steps', 'notify', 'wall', 'offer']
 
 /** The animated card's URL: the still card's, on the video route. */
 export const videoUrl = (cardUrl: string) => cardUrl.replace('/api/marketing?', '/api/marketing/video?').replace(/&preview=[^&]*/, '')

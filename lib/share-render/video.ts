@@ -1,4 +1,4 @@
-// Animated promo cards: an MP4 (H.264, 30 fps, 6 s) for Reels, TikTok, Shorts and X.
+// Animated promo cards: an MP4 (H.264, 60 fps, 6 s) for Reels, TikTok, Shorts and X.
 //
 // The card is drawn once per layer (lib/share-render/promo.tsx: the background, then each part
 // alone on a transparent card, in its final place). ffmpeg stacks the layers and moves them: the
@@ -16,7 +16,11 @@ import type { LayerId } from './promo';
 export const ANIMATED = ANIMATED_TEMPLATES;
 
 export const VIDEO_SECONDS = 6;
-const FPS = 30;
+const FPS = 60;
+// The frame is stacked at this many times its height and scaled back down, so a layer moves in
+// half-pixel steps: overlay only places whole pixels, and at 60 fps the slow end of a landing
+// crept one pixel every few frames, which read as stutter.
+const SUPER = 2;
 
 interface Motion {
   at: number;     // seconds: when it starts moving in
@@ -68,27 +72,37 @@ async function encode(layers: { id: LayerId; png: Buffer }[], width: number, hei
   const used = layers.filter((l) => l.id === 'bg' || l.png.length > EMPTY_PNG_BYTES);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-video-'));
   try {
-    const args = ['-hide_banner', '-loglevel', 'error', '-y'];
-    used.forEach((l, i) => {
+    const files = used.map((l, i) => {
       const file = path.join(dir, `${i}-${l.id}.png`);
       fs.writeFileSync(file, l.png);
-      args.push('-i', file);
+      return file;
     });
+    // Each layer is cut down to the part that has something on it: blending whole transparent
+    // frames 360 times was most of the work.
+    const boxes = await Promise.all(files.map((f, i) => (i === 0 ? null : drawnBox(f))));
+    const layers = used
+      .map((l, i) => ({ ...l, file: files[i], box: boxes[i] }))
+      .filter((l, i) => i === 0 || l.box);
+    const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+    for (const l of layers) args.push('-i', l.file);
     // Each still is decoded once and repeated for every frame (`-loop 1` would decode the PNG again
-    // for each of the 180 frames, which was most of the time). A PNG comes in with a 1/25 s time
-    // base, so the frame times are set in 1/30 s ticks first: in 1/25 s ticks every sixth frame
-    // landed on the same time as the one before and played twice, a visible hitch 5 times a second.
+    // for each frame, which was most of the time). A PNG comes in with a 1/25 s time base, so the
+    // frame times are set in 1/FPS ticks: in 1/25 s ticks frames landed on the same time as the
+    // one before and played twice, a visible hitch several times a second.
     const frames = FPS * VIDEO_SECONDS;
-    const still = (n: number) => `[${n}:v]format=rgba,loop=loop=${frames - 1}:size=1:start=0,settb=1/${FPS},setpts=N`;
+    const tall = `scale=iw:ih*${SUPER}:flags=neighbor`;
+    const still = (n: number, crop = '') =>
+      `[${n}:v]format=rgba${crop},${tall},loop=loop=${frames - 1}:size=1:start=0,settb=1/${FPS},setpts=N`;
     const chain: string[] = [`${still(0)}[s0]`];
-    used.slice(1).forEach((l, i) => {
+    layers.slice(1).forEach((l, i) => {
       const n = i + 1;
+      const b = l.box!;
       const m = MOTION[l.id as Exclude<LayerId, 'bg'>];
       const fade = Math.min(0.55, m.dur * 0.6);
-      chain.push(`${still(n)},fade=t=in:st=${num(m.at)}:d=${num(fade)}:alpha=1[l${n}]`);
-      chain.push(`[s${n - 1}][l${n}]overlay=x=0:y='${yExpr(m, height)}':eval=frame:format=rgb[s${n}]`);
+      chain.push(`${still(n, `,crop=${b.w}:${b.h}:${b.x}:${b.y}`)},fade=t=in:st=${num(m.at)}:d=${num(fade)}:alpha=1[l${n}]`);
+      chain.push(`[s${n - 1}][l${n}]overlay=x=${b.x}:y='${SUPER}*(${b.y}+${yExpr(m, height)})':eval=frame:format=rgb[s${n}]`);
     });
-    chain.push(`[s${used.length - 1}]format=yuv420p[out]`);
+    chain.push(`[s${layers.length - 1}]scale=${width}:${height}:flags=area,format=yuv420p[out]`);
     const out = path.join(dir, 'card.mp4');
     args.push(
       '-filter_complex', chain.join(';'), '-map', '[out]',
@@ -102,11 +116,21 @@ async function encode(layers: { id: LayerId; png: Buffer }[], width: number, hei
   }
 }
 
+/** Where a layer has anything drawn (alpha above 0), or null for an empty one. */
+async function drawnBox(file: string): Promise<{ x: number; y: number; w: number; h: number } | null> {
+  const log = await run(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-v', 'info', '-i', file, '-vf', 'alphaextract,bbox=min_val=1', '-f', 'null', '-']);
+  const m = /x1:(\d+)\s+x2:(\d+)\s+y1:(\d+)\s+y2:(\d+)/.exec(log);
+  if (!m) return null;
+  const [x1, x2, y1, y2] = m.slice(1).map(Number);
+  if (x2 < x1 || y2 < y1) return null;
+  return { x: x1, y: y1, w: x2 - x1 + 1, h: y2 - y1 + 1 };
+}
+
 function run(cmd: string, args: string[]) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
-    child.stderr.on('data', (d) => (err = (err + d).slice(-2000)));
+    child.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
     const timer = setTimeout(() => child.kill('SIGKILL'), 120_000);
     child.on('error', (e) => {
       clearTimeout(timer);
@@ -114,7 +138,7 @@ function run(cmd: string, args: string[]) {
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve();
+      if (code === 0) resolve(err);
       else reject(new Error(`ffmpeg failed (${code}): ${err.trim()}`));
     });
   });

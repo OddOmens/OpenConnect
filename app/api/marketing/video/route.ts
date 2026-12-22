@@ -4,7 +4,7 @@ import { videoFor } from '@/lib/share-render/cards';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Animated promo cards as MP4 (H.264, 30 fps, 6 s), for Reels, TikTok, Shorts and X:
+// Animated promo cards as MP4 (H.264, 60 fps, 6 s), for Reels, TikTok, Shorts and X:
 //   /api/marketing/video?<the same parameters as a promo card>
 // for t = hook|launch|spotlight|cascade|number|quote. Always full size (preview is ignored).
 // The first request takes a few seconds; after that it's kept on disk. Byte ranges are served,

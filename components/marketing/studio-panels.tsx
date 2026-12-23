@@ -4,6 +4,7 @@
 // on narrower screens): the settings every card shares, and one stats card's.
 
 import { useState } from 'react'
+import { useLoadedImage } from './use-loaded-image'
 import Link from 'next/link'
 import { Download, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -380,21 +381,18 @@ export function StatsCardPanel({ template, share, updateShare, months, onAnother
 
 /** A stats card's popup: the full-size card and, beside it, its settings. */
 export function StatsCardEditor({ url, placeholder, alt, aspect, ...panel }: StatsPanelProps & { url: string; placeholder: string; alt: string; aspect: string }) {
-  const [shown, setShown] = useState(placeholder)
+  const { shown: loaded, loading } = useLoadedImage(url, placeholder)
+  const shown = loaded ?? url
   return (
     <div className="flex max-h-[90vh] w-[min(95vw,1100px)] flex-col overflow-hidden md:flex-row">
       <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/30 p-4">
         <div className="relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={shown} alt={alt} className={cn('max-h-[50vh] w-auto max-w-full rounded-md shadow-xs md:max-h-[84vh]', aspect)} />
-          {shown !== url && (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="hidden" onLoad={() => setShown(url)} onError={() => setShown(url)} />
-              <span className="absolute right-2 top-2 rounded-md bg-background/80 p-1.5">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </span>
-            </>
+          {loading && (
+            <span className="absolute right-2 top-2 rounded-md bg-background/80 p-1.5">
+              <Loader2 className="h-4 w-4 animate-spin" />
+            </span>
           )}
         </div>
       </div>

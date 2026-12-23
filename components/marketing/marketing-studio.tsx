@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppFrame } from '@/components/nav/app-frame'
 import { AppSelector, type App } from '@/components/dashboard/app-selector'
 import { type PromoScreens } from './screen-thumb'
+import { useLoadedImage } from './use-loaded-image'
 import { PromoCardEditor, PromoCardPanel } from './promo-card-editor'
 import { AllCardsPanel, StatsCardEditor, StatsCardPanel, USES_RANGE } from './studio-panels'
 import { ANIMATED_TEMPLATES, hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
@@ -102,7 +103,8 @@ function slug(s: string) {
 /**
  * One preview. Until its first image is in it shows a spinner; after that a change of settings
  * keeps the last image up (with a small spinner) until the new one has loaded, so nothing blanks
- * out while you tweak. Hovering it fetches the full-size card, so the popup opens sharp.
+ * out while you tweak. A card that can't be drawn says so. Hovering it fetches the full-size
+ * card, so the popup opens sharp.
  */
 function Preview({ src, full, alt, aspect, selected, onSelect, onEnlarge }: {
   src: string
@@ -113,16 +115,7 @@ function Preview({ src, full, alt, aspect, selected, onSelect, onEnlarge }: {
   onSelect: () => void
   onEnlarge: () => void
 }) {
-  const [shown, setShown] = useState<string | null>(null)
-  useEffect(() => {
-    if (!shown || shown === src) return
-    const next = new Image()
-    next.onload = next.onerror = () => setShown(src)
-    next.src = src
-    return () => {
-      next.onload = next.onerror = null
-    }
-  }, [src, shown])
+  const { shown, loading, failed } = useLoadedImage(src)
   const hover = useRef<ReturnType<typeof setTimeout>>(undefined)
   const prefetch = () => {
     hover.current = setTimeout(() => {
@@ -142,14 +135,16 @@ function Preview({ src, full, alt, aspect, selected, onSelect, onEnlarge }: {
     >
       <button onClick={onSelect} className="absolute inset-0 block h-full w-full" aria-label={`Customize ${alt}`} aria-pressed={selected}>
         {!shown && (
-          <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin" />
+          <span className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
+            {failed ? 'This card couldn’t be drawn. Reload to try again.' : <Loader2 className="h-6 w-6 animate-spin" />}
           </span>
         )}
+        {/* In the server's HTML and on top of the spinner, so a card shows the moment the browser
+            has it, before the page's script has started. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={shown ?? src} alt={alt} loading="lazy" onLoad={() => !shown && setShown(src)} className={cn('h-full w-full object-cover transition-opacity', shown ? 'opacity-100' : 'opacity-0')} />
+        {!failed && <img src={shown ?? src} alt={alt} className="relative h-full w-full object-cover" />}
       </button>
-      {shown && shown !== src && (
+      {shown && loading && (
         <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-background/80 p-1.5 text-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
         </span>

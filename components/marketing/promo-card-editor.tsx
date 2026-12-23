@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useLoadedImage } from './use-loaded-image'
 import { Check, Clapperboard, Copy, Download, Image as ImageIcon, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/dashboard/section'
@@ -619,9 +620,9 @@ export function PromoCardEditor({ placeholder: firstImage, aspect, ...props }: P
   aspect: string
 }) {
   const { template, url } = props
-  // The preview keeps showing the last image until the next one has loaded (a hidden <img> loads it).
-  const [shown, setShown] = useState(firstImage ?? url)
-  const loading = url !== shown
+  // The preview keeps showing the last image until the next one has loaded.
+  const { shown: loaded, loading } = useLoadedImage(url, firstImage ?? null)
+  const shown = loaded ?? url
 
   // Animated cards: the MP4 plays in place of the picture. The first one takes a few seconds.
   const animated = ANIMATED_TEMPLATES.includes(template)
@@ -674,13 +675,9 @@ export function PromoCardEditor({ placeholder: firstImage, aspect, ...props }: P
             <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-destructive px-2.5 py-1.5 text-xs text-white">The animation couldn&apos;t be made. See the server log.</span>
           )}
           {!motion && loading && (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="hidden" onLoad={() => setShown(url)} onError={() => setShown(url)} />
-              <span className="absolute right-2 top-2 rounded-md bg-background/80 p-1.5">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </span>
-            </>
+            <span className="absolute right-2 top-2 rounded-md bg-background/80 p-1.5">
+              <Loader2 className="h-4 w-4 animate-spin" />
+            </span>
           )}
         </div>
       </div>

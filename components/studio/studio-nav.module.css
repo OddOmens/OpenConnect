@@ -1,6 +1,6 @@
 /* OpenConnect's side bar (components/nav/app-frame.tsx) inside the studio's side panel, drawn
    here because the studio page has no Tailwind. Colours are the studio's own tokens (the same
-   neutral greys); sizes are in px so they match the dashboard whatever the studio's UI scale is. */
+   neutral greys); sizes are in rem so they follow the interface size, as on the other pages. */
 .frame {
   display: flex;
   flex-direction: column;
@@ -16,14 +16,14 @@
   height: 100%;
 }
 
-/* The panel a little wider (the dashboard's w-64, less its 8px gap), its header like the dashboard's. */
+/* The panel a little wider (the dashboard's w-64, less its 0.5rem gap), its header like the dashboard's. */
 .frame :global(.shell:has(.rail.hosted)) {
-  --left-w: 248px;
+  --left-w: 15.5rem;
 }
 .frame :global(.rail.hosted .brand) {
   height: auto;
-  gap: 4px;
-  padding: 12px 12px 4px;
+  gap: 0.25rem;
+  padding: 0.75rem 0.75rem 0.25rem;
   border-bottom: 0;
 }
 
@@ -43,19 +43,19 @@
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  padding: 2px 4px;
-  border-radius: 6px;
+  gap: 0.5rem;
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.375rem;
   color: var(--foreground);
   text-decoration: none;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.025em;
 }
 .brand img {
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   box-shadow: 0 0 0 1px var(--border);
 }
 .brand span,
@@ -69,26 +69,26 @@
   flex-shrink: 0;
   flex-direction: column;
   gap: 1px;
-  padding: 8px 8px 4px;
+  padding: 0.5rem 0.5rem 0.25rem;
 }
 .foot {
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  padding: 8px;
+  padding: 0.5rem;
   border-top: 1px solid var(--border);
 }
 .item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
+  gap: 0.625rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 0.375rem;
   color: color-mix(in srgb, var(--foreground) 80%, transparent);
   text-decoration: none;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   transition: background-color 0.15s, color 0.15s;
 }
 .item svg {
@@ -112,16 +112,16 @@
 .tabBar {
   display: none;
 }
-@media (max-width: 767px) {
+@media (max-width: 47.9375rem) {
   .bar {
     display: block;
     flex-shrink: 0;
-    padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+    padding: calc(0.875rem + env(safe-area-inset-top)) 1rem 0.875rem;
     border-bottom: 1px solid var(--border);
     background: var(--background);
     color: var(--foreground);
-    font-size: 22px;
-    line-height: 28px;
+    font-size: 1.375rem;
+    line-height: 1.75rem;
     font-weight: 700;
     letter-spacing: -0.025em;
   }
@@ -137,14 +137,14 @@
 .tabBarItem {
   display: flex;
   flex: 1;
-  max-width: 102px;
-  height: 50px;
+  max-width: 6.375rem;
+  height: 3.125rem;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding-top: 4px;
-  font-size: 10px;
+  gap: 0.125rem;
+  padding-top: 0.25rem;
+  font-size: 0.625rem;
   font-weight: 500;
   color: var(--muted-foreground);
   text-decoration: none;
@@ -162,9 +162,16 @@
   color: hsl(228.1 95.8% 72.2%);
 }
 /* Phones have the tab bar instead. */
-@media (max-width: 767px) {
+@media (max-width: 47.9375rem) {
   .places,
   .foot {
     display: none;
   }
+}
+
+/* The hide button the size of the dashboard's fold button, so the header rows line up. */
+.frame :global(.rail.hosted .panel-toggle) {
+  width: 2rem;
+  height: 2rem;
+  margin-left: 0;
 }

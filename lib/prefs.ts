@@ -369,8 +369,13 @@ export type TokenScope = keyof typeof TOKEN_SCOPES
 
 export type ThemeId = 'system' | 'light' | 'dark'
 
+/** Interface size on every page: the root font size everything hangs off. 'auto' is bigger only on a large screen drawn at 1:1. */
+export type UiScaleId = 'auto' | 1 | 1.25 | 1.5 | 1.75
+export const UI_SCALES: UiScaleId[] = ['auto', 1, 1.25, 1.5, 1.75]
+
 export interface UiPrefs {
   theme: ThemeId                 // 'system' follows the device's light/dark setting
+  uiScale: UiScaleId             // interface size, on every page and in the studio
   sectionOrder: SectionId[]
   hiddenSections: SectionId[]
   sectionWidths: Partial<Record<SectionId, SectionWidth>>   // missing = full width; two halves side by side share a row
@@ -437,6 +442,7 @@ export interface UiPrefs {
 
 export const DEFAULT_PREFS: UiPrefs = {
   theme: 'dark',
+  uiScale: 'auto',
   sectionOrder: Object.keys(SECTIONS) as SectionId[],
   hiddenSections: [],
   sectionWidths: {},
@@ -494,6 +500,7 @@ export const DEFAULT_PREFS: UiPrefs = {
 
 export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs {
   const p = { ...DEFAULT_PREFS, ...(saved || {}) }
+  if (!UI_SCALES.includes(p.uiScale)) p.uiScale = DEFAULT_PREFS.uiScale
   p.share = { ...DEFAULT_PREFS.share, ...(saved?.share || {}) }
   // Saved before the card settings existed: the country tiles come off once (they can be added back).
   if (saved?.share && !saved.share.milestone) p.share.stats = p.share.stats.filter((s) => s !== 'reach' && s !== 'storefronts')

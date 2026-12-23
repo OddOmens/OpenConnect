@@ -103,6 +103,9 @@ export function AppRail({
             <Plus size={16} /> New app
           </button>
         )}
+        {/* Inside OpenConnect these are in its Settings, for every page. */}
+        {!host && (
+          <>
         <label className="ui-size">
           Interface size
           <select value={String(uiScale)} onChange={(e) => setUiScale((e.target.value === 'auto' ? 'auto' : Number(e.target.value)) as UiScale)}>
@@ -134,6 +137,8 @@ export function AppRail({
             </button>
           ))}
         </div>
+          </>
+        )}
       </div>
       {host?.foot}
     </nav>

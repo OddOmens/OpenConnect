@@ -5,8 +5,8 @@ import { Bell, CheckCircle2, Info, KeyRound, LayoutDashboard, Loader2, Monitor, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { CHARTS, CURRENCIES, ChartId, NotifyConfig, RANGES, RangeId, SyncConfig, ThemeId, UiPrefs } from "@/lib/prefs"
-import { applyTheme } from "@/lib/theme"
+import { CHARTS, CURRENCIES, ChartId, NotifyConfig, RANGES, RangeId, SyncConfig, ThemeId, UI_SCALES, UiPrefs, UiScaleId } from "@/lib/prefs"
+import { applyTheme, applyUiScale } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SecuritySection } from "./security-section"
 import { AppFrame } from "@/components/nav/app-frame"
@@ -48,6 +48,7 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
   const updatePrefs = React.useCallback((patch: Partial<UiPrefs>) => {
     setPrefs((p) => ({ ...p, ...patch }))
     if (patch.theme) applyTheme(patch.theme)
+    if (patch.uiScale) applyUiScale(patch.uiScale)
     pending.current = { ...pending.current, ...patch }
     setSaved("saving")
     clearTimeout(timer.current)
@@ -188,7 +189,7 @@ function ThemePreview({ id }: { id: ThemeId }) {
 function GeneralSettings({ prefs, update }: { prefs: UiPrefs; update: (p: Partial<UiPrefs>) => void }) {
   return (
     <>
-      <Panel title="Appearance" description="Light, dark, or whatever your device is set to.">
+      <Panel title="Appearance" description="Light, dark, or whatever your device is set to. On every page, the Studio included.">
         <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Theme">
           {THEMES.map(({ id, label, icon: Icon }) => (
             <button
@@ -209,6 +210,16 @@ function GeneralSettings({ prefs, update }: { prefs: UiPrefs; update: (p: Partia
             </button>
           ))}
         </div>
+        <Row label="Interface size" hint="Auto makes it bigger on a large screen with no display scaling.">
+          <select
+            value={String(prefs.uiScale)}
+            onChange={(e) => update({ uiScale: (e.target.value === "auto" ? "auto" : Number(e.target.value)) as UiScaleId })}
+            className={cn(inputCls, "w-auto")}
+            aria-label="Interface size"
+          >
+            {UI_SCALES.map((s) => <option key={String(s)} value={String(s)}>{s === "auto" ? "Auto" : `${Math.round(s * 100)}%`}</option>)}
+          </select>
+        </Row>
       </Panel>
 
       <Panel title="Dashboard defaults" description="What the dashboard shows when it opens.">

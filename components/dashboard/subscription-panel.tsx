@@ -112,7 +112,7 @@ export function SubscriptionPanel({ data, currency, hidden, onHide }: Props) {
 function Mini({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-border p-2.5">
-      <div className="truncate text-[11px] text-muted-foreground">{label}</div>
+      <div className="truncate text-2xs text-muted-foreground">{label}</div>
       <div className="mt-0.5 truncate text-base font-semibold tabular-nums">{value}</div>
     </div>
   )

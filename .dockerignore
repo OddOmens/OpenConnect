@@ -31,3 +31,6 @@ studio/*
 studio/server/*
 !studio/server/api.ts
 !studio/server/store.ts
+
+# The Mac app (desktop/) is built on its own by .github/workflows/desktop.yml
+desktop/

@@ -9,7 +9,10 @@ import { fmtMoneyFine, fmtPct, ratio } from "./kpi-cards"
 import { fmtMoney, fmtNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-type Totals = { first_time: number; redownloads: number; updates: number; iap: number; proceeds: number; impressions: number; page_views: number }
+type Totals = { first_time: number; redownloads: number; updates: number; iap: number; proceeds: number; impressions: number; page_views: number; first_time_engaged?: number }
+
+/** Downloads over the days Apple's analytics cover, to divide by impressions or page views. */
+const engaged = (t: Totals | null | undefined) => (t ? t.first_time_engaged ?? t.first_time : undefined)
 
 interface Props {
   totals: Totals | null
@@ -48,8 +51,8 @@ export function FunnelPanel({ totals: t, previous: p, engagementPending, apps, a
     ? [
         { label: "Impressions", value: t.impressions, rate: null, before: null, of: "Seen in search, browse and elsewhere" },
         { label: "Product page views", value: t.page_views, rate: ratio(t.page_views, t.impressions), before: ratio(p?.page_views, p?.impressions), of: "of impressions" },
-        { label: "First-time downloads", value: t.first_time, rate: ratio(t.first_time, t.page_views), before: ratio(p?.first_time, p?.page_views), of: "of page views" },
-        { label: "In-app purchases", value: t.iap, rate: ratio(t.iap, t.first_time), before: ratio(p?.iap, p?.first_time), of: "per download", count: true },
+        { label: "First-time downloads", value: t.first_time, rate: ratio(engaged(t), t.page_views), before: ratio(engaged(p), p?.page_views), of: "of page views" },
+        { label: "In-app purchases (incl. renewals)", value: t.iap, rate: ratio(t.iap, t.first_time), before: ratio(p?.iap, p?.first_time), of: "per download", count: true },
       ]
     : []
   const top = Math.max(1, t?.impressions ?? 1)
@@ -57,7 +60,7 @@ export function FunnelPanel({ totals: t, previous: p, engagementPending, apps, a
 
   const figures = t
     ? [
-        { label: "Impressions → downloads", value: fmtPct(ratio(t.first_time, t.impressions)), extra: <Pts now={ratio(t.first_time, t.impressions)} before={ratio(p?.first_time, p?.impressions)} /> },
+        { label: "Impressions → downloads", value: fmtPct(ratio(engaged(t), t.impressions)), extra: <Pts now={ratio(engaged(t), t.impressions)} before={ratio(engaged(p), p?.impressions)} /> },
         { label: "Proceeds per download", value: t.first_time ? money(t.proceeds / t.first_time) : "—" },
         { label: "Proceeds per 1,000 impressions", value: t.impressions ? money((t.proceeds / t.impressions) * 1000) : "—" },
         { label: "Redownloads", value: fmtPct(ratio(t.redownloads, t.first_time + t.redownloads)), extra: <span className="text-muted-foreground">of all downloads</span> },

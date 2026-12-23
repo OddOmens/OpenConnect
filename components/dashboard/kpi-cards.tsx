@@ -11,7 +11,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useDragList } from "./drag"
 import { cn } from "@/lib/utils"
 
-type Totals = { first_time: number; redownloads: number; updates: number; iap: number; proceeds: number; impressions: number; page_views: number }
+type Totals = {
+  first_time: number; redownloads: number; updates: number; iap: number; proceeds: number; impressions: number; page_views: number
+  /** Last day Apple's analytics cover when they end before its sales reports do (see lib/queries.ts). */
+  engagement_through?: string | null
+  /** First-time downloads up to that day: what the rates divide. */
+  first_time_engaged?: number
+}
 
 export interface KpiData {
   totals: Totals | null
@@ -99,10 +105,22 @@ export function kpiValues(data: KpiData, currency: string): Record<KpiId, Value>
     return change == null && before === 0 && now > 0 ? { change, delta: fmt(now) } : { change }
   }
   // Rates move in percentage points: 2.1% → 2.5% is "▲ 0.4 pts", not "▲ 19%".
+  // Analytics that end before the sales reports do: the figures stop at that day, so they're
+  // labelled with it and not compared against a full previous period.
+  const through = t?.engagement_through ? `Through ${fmtShortDay(t.engagement_through)}` : null
   const rate = (now: number | null, before: number | null, needsEngagement = false): Value => {
     if (needsEngagement && data.engagementPending) return { value: "—", hint: "Apple is preparing (1–2 days)" }
+    if (needsEngagement && through) return { value: fmtPct(now), hint: through }
     return { value: fmtPct(now), change: now != null && before != null ? (now - before) * 100 : null, unit: "pts" }
   }
+  const engagement = (now: number | undefined, before: number | undefined): Value =>
+    data.engagementPending
+      ? { value: "—", hint: "Apple is preparing (1–2 days)" }
+      : through
+        ? { value: fmtNumber(now), hint: through }
+        : { value: fmtNumber(now), ...vs(now, before) }
+  // Downloads to divide by impressions or page views: only the days the analytics cover.
+  const engaged = (x: Totals | null) => (x ? x.first_time_engaged ?? x.first_time : undefined)
   const per = (now: number | null, before: number | null, fmt: (n: number | null) => string): Value =>
     now == null ? { value: "—" } : { value: fmt(now), change: before ? ((now - before) / before) * 100 : null }
   const days = Math.max(1, data.days)
@@ -114,12 +132,8 @@ export function kpiValues(data: KpiData, currency: string): Record<KpiId, Value>
     updates: { value: fmtNumber(t?.updates), ...vs(t?.updates, p?.updates) },
     iap: { value: fmtNumber(t?.iap), ...vs(t?.iap, p?.iap) },
     proceeds: { value: money(t?.proceeds), ...vs(t?.proceeds, p?.proceeds, (n) => fmtMoney(n, currency)) },
-    impressions: data.engagementPending
-      ? { value: "—", hint: "Apple is preparing (1–2 days)" }
-      : { value: fmtNumber(t?.impressions), ...vs(t?.impressions, p?.impressions) },
-    pageViews: data.engagementPending
-      ? { value: "—", hint: "Apple is preparing (1–2 days)" }
-      : { value: fmtNumber(t?.page_views), ...vs(t?.page_views, p?.page_views) },
+    impressions: engagement(t?.impressions, p?.impressions),
+    pageViews: engagement(t?.page_views, p?.page_views),
     activeSubs: { value: data.activeSubs == null ? "—" : fmtNumber(data.activeSubs), hint: "Latest snapshot" },
     rating: { value: fmtRating(data.store?.rating), hint: "Weighted, all storefronts" },
     ratingCount: { value: fmtNumber(data.store?.rating_count), hint: "All storefronts" },
@@ -130,16 +144,22 @@ export function kpiValues(data: KpiData, currency: string): Record<KpiId, Value>
         : { value: `${data.reach.count} of ${data.reachTotal}`, hint: "Storefronts with downloads" }
       : { value: "—" },
     bestRank: { value: data.store?.best_rank ? `#${data.store.best_rank}` : "—", hint: "Any chart, any country" },
-    conversion: rate(ratio(t?.first_time, t?.page_views), ratio(p?.first_time, p?.page_views), true),
+    conversion: rate(ratio(engaged(t), t?.page_views), ratio(engaged(p), p?.page_views), true),
     pageViewRate: rate(ratio(t?.page_views, t?.impressions), ratio(p?.page_views, p?.impressions), true),
-    impressionConversion: rate(ratio(t?.first_time, t?.impressions), ratio(p?.first_time, p?.impressions), true),
+    impressionConversion: rate(ratio(engaged(t), t?.impressions), ratio(engaged(p), p?.impressions), true),
     proceedsPerDownload: per(ratio(t?.proceeds, t?.first_time), ratio(p?.proceeds, p?.first_time), fine),
     purchasesPerDownload: per(ratio(t?.iap, t?.first_time), ratio(p?.iap, p?.first_time), (n) => (n == null ? "—" : n.toFixed(n < 10 ? 2 : 1))),
     redownloadShare: rate(ratio(t?.redownloads, all(t)), ratio(p?.redownloads, all(p))),
-    // The previous period is as long as this one, so the averages change as the totals do.
+    // The previous period covers as many reported days as this one (lib/queries.ts
+    // comparisonRange), so the averages change as the totals do.
     downloadsPerDay: t ? { value: (t.first_time / days).toFixed(t.first_time / days < 10 ? 1 : 0), ...vs(t.first_time, p?.first_time) } : { value: "—" },
     proceedsPerDay: t ? { value: money(t.proceeds / days), ...vs(t.proceeds, p?.proceeds) } : { value: "—" },
   }
+}
+
+/** "2026-12-18" → "Dec 18". */
+function fmtShortDay(d: string): string {
+  return new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 }
 
 /** Money with up to three significant digits after the point, for small per-unit amounts. */

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowRight, CheckCircle2, Info, Lightbulb, Loader2, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Lightbulb, Loader2, RefreshCw } from 'lucide-react'
 import { AppFrame } from '@/components/nav/app-frame'
 import { AppSelector, type App } from '@/components/dashboard/app-selector'
 import { SyncStatusButton, useSyncStatus } from '@/components/dashboard/sync-status'
@@ -12,13 +12,14 @@ import { selectCls } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 import { fmtCompact, fmtDate } from '@/lib/format'
 import { TERRITORIES, countryToFlag, territoryName } from '@/lib/territories'
-import { auditListing, keywordCoverage } from '@/lib/aso-audit'
+import { SCORE_FORMULA, SEARCHED_A_LOT, auditListing, isOpening, keywordCoverage } from '@/lib/aso-audit'
 import type { AsoOverview, PortfolioApp } from '@/lib/aso'
 import { KeywordsPanel } from './keywords-panel'
 import { ListingPanel } from './listing-panel'
 import { FunnelPanel } from './funnel-panel'
 import { ChangesPanel } from './changes-panel'
 import { PortfolioPanel } from './portfolio-panel'
+import { Callout } from '@/components/ui/callout'
 
 export type Days = 7 | 30 | 90
 
@@ -173,7 +174,7 @@ export function AsoView({ initialApps, initialPortfolio }: { initialApps: App[];
   const appDetail = (a: App) => {
     const p = byApp.get(a.apple_id)
     if (!p || p.score == null) return 'Listing not fetched yet'
-    return `Score ${p.score}${p.keywords ? ` · ${p.top10}/${p.keywords} in top 10` : ''}`
+    return `${p.score}% search space used${p.keywords ? ` · ${p.top10}/${p.keywords} in top 10` : ''}`
   }
   const allTop10 = portfolio.apps.reduce((n, p) => n + p.top10, 0)
   const allKeywords = portfolio.apps.reduce((n, p) => n + p.keywords, 0)
@@ -228,7 +229,7 @@ export function AsoView({ initialApps, initialPortfolio }: { initialApps: App[];
           {appId && (
             <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing} title="Fetch the listing from App Store Connect and check this app’s keyword ranks now">
               {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              <span className="ml-2 hidden md:inline">Refresh</span>
+              <span className="hidden md:inline">Refresh</span>
             </Button>
           )}
           <SyncStatusButton sync={sync} />
@@ -238,17 +239,14 @@ export function AsoView({ initialApps, initialPortfolio }: { initialApps: App[];
       <div className="mb-6 md:hidden">{appSelector('inline')}</div>
       <main className="min-w-0 space-y-6">
         {notice && (
-          <div className={cn('flex gap-3 rounded-lg border px-4 py-3 text-sm', notice.tone === 'warn' ? 'border-amber-500/30 bg-amber-500/10' : 'border-border bg-card')}>
-            {notice.tone === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
-            <div>{notice.text}</div>
-          </div>
+          <Callout tone={notice.tone === 'warn' ? 'warning' : 'info'} title={notice.text} />
         )}
         {!appId ? (
           <PortfolioPanel apps={portfolio.apps} days={days} onDays={setDays} onSelect={select} />
         ) : !data || (stale && data.overview?.app.apple_id !== appId) ? (
           <Loading />
         ) : !overview ? (
-          <div className="rounded-lg border border-border px-4 py-10 text-center text-sm text-muted-foreground">{data.error}</div>
+          <Callout tone="error" title="The ASO page couldn't load">{data.error}</Callout>
         ) : (
           <div className={cn('space-y-6 transition-opacity', stale && 'opacity-60')}>
             <Summary overview={overview} />
@@ -286,9 +284,9 @@ export function countryListing(o: AsoOverview) {
   return (o.listing.live.length ? o.listing.live : o.listing.draft).find((l) => l.locale === o.countryLocale) ?? null
 }
 
-function Tile({ label, value, detail, tone }: { label: string; value: React.ReactNode; detail?: React.ReactNode; tone?: 'good' | 'bad' | 'warn' }) {
+function Tile({ label, value, detail, tone, title }: { label: string; value: React.ReactNode; detail?: React.ReactNode; tone?: 'good' | 'bad' | 'warn'; title?: string }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
+    <div className="rounded-xl border border-border bg-card p-4" title={title}>
       <div className="text-[0.8125rem] text-muted-foreground">{label}</div>
       <div
         className={cn(
@@ -317,8 +315,9 @@ function Summary({ overview: o }: { overview: AsoOverview }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Tile
-        label={`Listing score${listing ? ` · ${listing.locale_name}` : ''}`}
-        value={audit ? audit.score : '—'}
+        label={`Search space used${listing ? ` · ${listing.locale_name}` : ''}`}
+        title={SCORE_FORMULA}
+        value={audit ? `${audit.score}%` : '—'}
         tone={audit ? (audit.score >= 80 ? 'good' : audit.score >= 60 ? 'warn' : 'bad') : undefined}
         detail={audit ? `${audit.wastedChars} wasted, ${audit.unusedChars} unused keyword characters` : 'Refresh to fetch the listing'}
       />
@@ -355,7 +354,7 @@ function NextSteps({ overview: o }: { overview: AsoOverview }) {
   const where = territoryName(o.country)
 
   // Popular keywords the listing doesn't contain can't rank, whatever else you do.
-  const missing = o.keywords.filter((k) => (k.popularity ?? 0) >= 40 && ['missing', 'partial'].includes(keywordCoverage(k.keyword, listing)))
+  const missing = o.keywords.filter((k) => (k.popularity ?? 0) >= SEARCHED_A_LOT && ['missing', 'partial'].includes(keywordCoverage(k.keyword, listing)))
   if (listing && missing.length) {
     steps.push({ tone: 'do', text: <>Add {missing.slice(0, 4).map((k) => `“${k.keyword}”`).join(', ')} to the {listing.locale_name} listing: {missing.length === 1 ? 'it is' : 'they are'} searched a lot in {where}, and words that aren’t in the name, subtitle or keywords can’t rank.</> })
   }
@@ -398,9 +397,10 @@ function NextSteps({ overview: o }: { overview: AsoOverview }) {
   if (up.length) steps.push({ tone: 'good', text: <>Up 5+ places this week: {up.slice(0, 5).map((k) => `“${k.keyword}”`).join(', ')}.</> })
   if (down.length) steps.push({ tone: 'watch', text: <>Down 5+ places this week: {down.slice(0, 5).map((k) => `“${k.keyword}”`).join(', ')}.</> })
 
-  const easy = o.keywords.filter((k) => (k.popularity ?? 0) >= 35 && (k.difficulty ?? 100) <= 45 && (k.rank == null || k.rank > 10))
+  // Only openings the listing doesn't already cover in its name or subtitle: those are the ones moving would help.
+  const easy = o.keywords.filter((k) => isOpening(k) && !['name', 'subtitle'].includes(keywordCoverage(k.keyword, listing)))
   if (easy.length) {
-    steps.push({ tone: 'do', text: <>Best openings: {easy.slice(0, 3).map((k) => `“${k.keyword}”`).join(', ')}. Searched often, and the apps ranking for {easy.length === 1 ? 'it' : 'them'} are beatable. Put {easy.length === 1 ? 'it' : 'them'} in the subtitle or name.</> })
+    steps.push({ tone: 'do', text: <>Best openings: {easy.slice(0, 3).map((k) => `“${k.keyword}”`).join(', ')}. By the estimates, searched fairly often, and the apps ranking for {easy.length === 1 ? 'it' : 'them'} have few ratings. If {easy.length === 1 ? 'it describes' : 'they describe'} the app, try {easy.length === 1 ? 'it' : 'them'} in the subtitle, where words weigh more than in the keyword field.</> })
   }
   if (!o.keywords.length) {
     steps.push({

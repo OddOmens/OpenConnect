@@ -82,7 +82,7 @@ function ReportBody({ report }: { report: SyncReport }) {
             <div className="space-y-3 px-3 py-2.5">
               {section.metrics && section.metrics.length > 0 && (
                 <table className="w-full text-sm">
-                  <thead className="text-[11px] text-muted-foreground">
+                  <thead className="text-2xs text-muted-foreground">
                     <tr>
                       <th className="pb-1 text-left font-medium" />
                       <th className="pb-1 pr-3 text-right font-medium">Before</th>

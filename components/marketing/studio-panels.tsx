@@ -53,7 +53,7 @@ export const STYLE_SWATCH: Record<PromoStyleId, (accent: string) => string> = {
   glow: (a) => `radial-gradient(circle at 50% 0%, ${a}, #050507 75%)`,
 }
 
-const hint = 'text-[11px] text-muted-foreground'
+const hint = 'text-2xs text-muted-foreground'
 
 function RangeSelect({ value, months, onChange }: { value: Share['range']; months: string[]; onChange: (r: Share['range']) => void }) {
   return (
@@ -145,7 +145,7 @@ export function AllCardsPanel(p: AllCardsProps) {
                 aria-label="Accent: match the app icon"
                 aria-pressed={mk.accent === AUTO_ACCENT}
                 className={cn(
-                  'flex h-6 items-center gap-1.5 rounded-full border px-1 pr-2 text-[11px] font-medium transition-colors',
+                  'flex h-6 items-center gap-1.5 rounded-full border px-1 pr-2 text-2xs font-medium transition-colors',
                   mk.accent === AUTO_ACCENT ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
                 )}
               >
@@ -189,7 +189,7 @@ export function AllCardsPanel(p: AllCardsProps) {
           <Section
             title="Promo text"
             aside={copySet && (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => p.setCopy({ headline: '', tagline: '', cta: '', notes: '' })}>
+              <Button variant="ghost" size="xs" onClick={() => p.setCopy({ headline: '', tagline: '', cta: '', notes: '' })}>
                 <RotateCcw className="h-3 w-3" /> Reset
               </Button>
             )}
@@ -222,25 +222,25 @@ export function AllCardsPanel(p: AllCardsProps) {
 
           <Section
             title="Screenshots"
-            aside={p.pickedShots && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={p.onResetShots}>Reset</Button>}
+            aside={p.pickedShots && <Button variant="ghost" size="xs" onClick={p.onResetShots}>Reset</Button>}
           >
             <p className={hint}>{!p.screens ? 'Loading…' : p.shownShots.length ? `The cards use ${p.shownShots.length}, in this order. Click to add or remove.` : 'Pick the screens the cards should show.'}</p>
             {p.screens && (
               <>
                 <div>
-                  <div className="text-[11px] font-medium text-muted-foreground">
+                  <div className="text-2xs font-medium text-muted-foreground">
                     Studio{p.screens.studio ? ` · ${p.screens.studio.name}` : ''}
                     {p.screens.studio && <Link href={`/studio?app=${p.screens.studio.id}`} className="ml-2 underline-offset-2 hover:underline">Edit in Studio</Link>}
                   </div>
                   {group('studio').length ? thumbs(group('studio')) : (
-                    <p className="py-1 text-[11px] text-muted-foreground">
+                    <p className="py-1 text-2xs text-muted-foreground">
                       {p.screens.studio ? 'This studio project has no iPhone screenshots yet.' : <>No studio project for this app. <Link href="/studio" className="underline-offset-2 hover:underline">Make one in Studio</Link> to use its screens.</>}
                     </p>
                   )}
                 </div>
                 {group('store').length > 0 && (
                   <div>
-                    <div className="text-[11px] font-medium text-muted-foreground">App Store <span className="font-normal">· often already designed, so they can look framed twice</span></div>
+                    <div className="text-2xs font-medium text-muted-foreground">App Store <span className="font-normal">· often already designed, so they can look framed twice</span></div>
                     {thumbs(group('store'))}
                   </div>
                 )}

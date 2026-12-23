@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { LogOut, ShieldOff } from "lucide-react"
+import { LogOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { inputCls } from "@/components/ui/field"
+import { Callout } from '@/components/ui/callout'
 
 async function auth(body: object) {
   const res = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -53,14 +54,10 @@ export function SecuritySection() {
 
   if (disabled) {
     return (
-      <div className="flex gap-2.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-400">
-        <ShieldOff className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>
-          Password protection is off (<code>OPENCONNECT_PASSWORD_REQUIRED=false</code>). Anyone who can reach this
-          address can see your data and change settings. Remove that line from <code>.env</code> and restart to turn
-          the password back on.
-        </p>
-      </div>
+      <Callout title="Password protection is off">
+        <code>OPENCONNECT_PASSWORD_REQUIRED=false</code> is set, so anyone who can reach this address can see your data
+        and change settings. Remove that line from <code>.env</code> and restart to turn the password back on.
+      </Callout>
     )
   }
 

@@ -8,7 +8,7 @@ import { PromoCardEditor, PromoCardPanel } from './promo-card-editor'
 import { AllCardsPanel, StatsCardEditor, StatsCardPanel, USES_RANGE } from './studio-panels'
 import { ANIMATED_TEMPLATES, hasOwnSettings, previewParam, promoUrl, resolvePromo, statsUrl, type ResolvedPromo } from '@/lib/promo-settings'
 import {
-  AlertTriangle, Award, Clapperboard, Download, Globe, Heart, Images, LayoutDashboard, ListChecks, Loader2, Map as MapIcon, Maximize2, MessageSquareQuote, PartyPopper,
+  Award, Clapperboard, Download, Globe, Heart, Images, LayoutDashboard, ListChecks, Loader2, Map as MapIcon, Maximize2, MessageSquareQuote, PartyPopper,
   Crosshair, Hash, Layers, Megaphone, Quote, TextQuote, Rocket, SlidersHorizontal, Smartphone, Sparkles, Star, Store, Trophy, X, Maximize, ListOrdered, Scale, BellRing, LayoutGrid, Tag,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -21,6 +21,7 @@ import {
   SHARE_TEMPLATES, ShareTemplateId, UiPrefs,
 } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
+import { Callout } from '@/components/ui/callout'
 
 type Marketing = UiPrefs['marketing']
 type Copy = Marketing['copy'][string]
@@ -470,7 +471,7 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
                 )}
                 {c.edited && (small
                   ? <span title="Has its own settings" className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                  : <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">Own settings</Badge>)}
+                  : <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-2xs">Own settings</Badge>)}
               </button>
               <Button variant="ghost" size="sm" className={cn('h-7 shrink-0 gap-1 text-xs', small ? 'w-7 px-0' : 'px-2')} disabled={!!busy} onClick={() => run(c.key, () => download(c))} title="Download the full-size PNG" aria-label={`Download ${c.title} PNG`}>
                 {busy === c.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -542,17 +543,11 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
     >
       <div className="mb-6 md:hidden">{appSelector('inline')}</div>
       {!secure && (
-        <div className="mb-6 flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-          <div>
-            <div className="font-medium">Downloads need https://</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              Your browser blocks downloads on http:// pages. Open OpenConnect at its Tailscale address
-              (https://openconnect.&lt;your-tailnet&gt;.ts.net) to download. Until then, PNG opens the full-size card
-              in a new tab: right-click it and choose Save image as.
-            </div>
-          </div>
-        </div>
+        <Callout className="mb-6" title="Downloads need https://">
+          Your browser blocks downloads on http:// pages. Open OpenConnect at its Tailscale address
+          (https://openconnect.&lt;your-tailnet&gt;.ts.net) to download. Until then, PNG opens the full-size card
+          in a new tab: right-click it and choose Save image as.
+        </Callout>
       )}
 
       <div className="flex items-start gap-6">
@@ -599,7 +594,7 @@ export function MarketingStudio({ initial }: { initial: MarketingInitial }) {
                   </button>
                 </span>
               ) : (
-                <span className="truncate px-2 text-[11px] text-muted-foreground">Select a card for its own settings</span>
+                <span className="truncate px-2 text-2xs text-muted-foreground">Select a card for its own settings</span>
               )}
             </div>
             {selected?.kind === 'promo' && appId ? (

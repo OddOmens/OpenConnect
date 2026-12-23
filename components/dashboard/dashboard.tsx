@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, SlidersHorizontal } from 'lucide-react'
+import { Check, SlidersHorizontal } from 'lucide-react'
 import { AppFrame } from '@/components/nav/app-frame'
 import { AppSelector, App } from '@/components/dashboard/app-selector'
 import { KPICards, KPI_COLUMNS } from '@/components/dashboard/kpi-cards'
@@ -21,7 +21,8 @@ import type { ServerSettings } from '@/components/settings/settings-view'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { CURRENCIES, DEFAULT_PREFS, RANGES, RangeId, SECTIONS, SectionId, UiPrefs, monthRangeLabel } from '@/lib/prefs'
-import { fmtDate } from '@/lib/format'
+import { fmtDate, fmtNumber } from '@/lib/format'
+import { Callout } from '@/components/ui/callout'
 import { addDays, dayRange, daysBetween, pacificToday, rangeDay } from '@/lib/dates'
 import { selectCls } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
@@ -52,7 +53,9 @@ export interface DashboardData {
   day: string | null
   /** First and last day Apple has sent a daily report for. */
   daily: { first: string | null; last: string | null }
-  totals: HistoryPoint & { proceeds: number }
+  /** First and last day with any sales data for the picked app(s), yearly and monthly rows included. */
+  bounds: { first: string | null; last: string | null }
+  totals: HistoryPoint & { proceeds: number; engagement_through?: string | null; first_time_engaged?: number; unconverted?: number }
   previous: (HistoryPoint & { proceeds: number }) | null
   history: HistoryPoint[]
   coarseHistory: CoarseHistory
@@ -191,7 +194,9 @@ export function Dashboard({ initial }: { initial: InitialData }) {
   // Days in the range Apple has reported so far, for the per-day averages: a range running up
   // to today counts only up to the latest daily report.
   const reportedDays = (() => {
-    const { start, end } = dash?.range ?? {}
+    // All time has no range of its own: it runs from the first day with data to the last.
+    const start = dash?.range?.start ?? dash?.bounds?.first ?? undefined
+    const end = dash?.range?.end ?? dash?.bounds?.last ?? undefined
     if (!start || !end) return 1
     const last = dash?.daily?.last && dash.daily.last < end ? dash.daily.last : end
     return Math.max(1, daysBetween(start, last < start ? start : last).length)
@@ -371,7 +376,7 @@ export function Dashboard({ initial }: { initial: InitialData }) {
   return (
     <AppFrame
       active="dashboard"
-      title={selectedApp ? selectedApp.name.split(':')[0] : 'Dashboard'}
+      title={selectedApp ? `Dashboard · ${selectedApp.name.split(':')[0]}` : 'Dashboard'}
       description={
         dash?.range.start && !day ? `${selectedApp ? '' : 'All apps · '}${fmtDate(dash.range.start)} – ${fmtDate(dash.range.end)}` : selectedApp ? undefined : 'All apps'
       }
@@ -395,9 +400,9 @@ export function Dashboard({ initial }: { initial: InitialData }) {
             {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <SyncStatusButton sync={sync} />
-          <Button variant={editing ? 'default' : 'outline'} size="sm" className="h-9" onClick={() => setEditing((e) => !e)} aria-pressed={editing} title="Choose, move and size the dashboard’s sections and metrics">
+          <Button variant={editing ? 'default' : 'outline'} onClick={() => setEditing((e) => !e)} aria-pressed={editing} title="Choose, move and size the dashboard’s sections and metrics">
             {editing ? <Check className="h-4 w-4" /> : <SlidersHorizontal className="h-4 w-4" />}
-            <span className="ml-2 hidden sm:inline">{editing ? 'Done' : 'Customize'}</span>
+            <span className="hidden sm:inline">{editing ? 'Done' : 'Customize'}</span>
           </Button>
         </>
       }
@@ -407,16 +412,22 @@ export function Dashboard({ initial }: { initial: InitialData }) {
         {day && <DayBar ref={dayInput} day={day} daily={dash?.daily ?? null} onDay={(d) => updatePrefs({ range: dayRange(d) as UiPrefs['range'] })} />}
 
         {permissionError && (
-          <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-            <div>
-              <div className="font-medium">Sales data can&apos;t be downloaded with this API key</div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
-                Apple says: “{permissionError.lastError?.split(' (HTTP')[0]}”. Create a Team Key with the <b>Sales</b> role in App Store Connect →
-                Users and Access → Integrations, enter it in Settings, then sync again. Ratings, rankings and reviews work without it.
-              </div>
-            </div>
-          </div>
+          <Callout title="Sales data can't be downloaded with this API key">
+            Apple says: “{permissionError.lastError?.split(' (HTTP')[0]}”. Create a Team Key with the <b>Sales</b> role in App Store Connect →
+            Users and Access → Integrations, enter it in Settings, then sync again. Ratings, rankings and reviews work without it.
+          </Callout>
+        )}
+        {dash?.coarseHistory?.uncounted && !day && (
+          <Callout tone="info" title={`${fmtDate(dash.coarseHistory.uncounted.start, { month: 'short', day: 'numeric', year: 'numeric' })} – ${fmtDate(dash.coarseHistory.uncounted.end, { month: 'short', day: 'numeric', year: 'numeric' })} isn't counted`}>
+            Apple keeps those days only inside a monthly or yearly total, which can&apos;t be split at the start of this range.
+            Pick that month, or All time, to include them.
+          </Callout>
+        )}
+        {!!dash?.totals?.unconverted && (
+          <Callout title="Some proceeds are left out">
+            {fmtNumber(dash.totals.unconverted)} sales rows are in a currency without an exchange rate yet, so they aren&apos;t in Proceeds.
+            Rates come with the next sync.
+          </Callout>
         )}
 
         {editing && (

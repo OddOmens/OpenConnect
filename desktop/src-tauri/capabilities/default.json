@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The bundled server picker may call the app's three commands and nothing else. The OpenConnect server's pages (a remote URL) get no access at all: there is no \"remote\" entry here on purpose, and no core or plugin permissions are granted.",
+  "windows": ["main"],
+  "permissions": ["allow-check-server", "allow-connect", "allow-saved-server"]
+}

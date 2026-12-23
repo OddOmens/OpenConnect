@@ -286,7 +286,7 @@ function ConnectSettings({ initial }: { initial: ServerSettings }) {
     <label className="block space-y-1.5 text-sm">
       <span className="flex items-center gap-2 font-medium">
         {label}
-        {fromEnv(k) && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">from environment</Badge>}
+        {fromEnv(k) && <Badge variant="secondary" className="px-1.5 py-0 text-2xs">from environment</Badge>}
       </span>
       <input
         value={creds[k]}
@@ -312,11 +312,11 @@ function ConnectSettings({ initial }: { initial: ServerSettings }) {
       footer={
         <>
           <Button size="sm" onClick={() => run("save")} disabled={!!busy}>
-            {busy === "save" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Save
           </Button>
           <Button size="sm" variant="outline" onClick={() => run("test")} disabled={!!busy}>
-            {busy === "test" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            {busy === "test" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Save & test connection
           </Button>
           {savedAt && !test && !error && <span className="text-xs text-muted-foreground">Saved</span>}
@@ -339,14 +339,14 @@ function ConnectSettings({ initial }: { initial: ServerSettings }) {
       <label className="block space-y-1.5 text-sm">
         <span className="flex items-center gap-2 font-medium">
           …or paste the .p8 contents
-          {hasKey && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">key stored</Badge>}
+          {hasKey && <Badge variant="secondary" className="px-1.5 py-0 text-2xs">key stored</Badge>}
         </span>
         <textarea
           value={creds.private_key}
           onChange={(e) => setCreds({ ...creds, private_key: e.target.value })}
           placeholder={"-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----"}
           rows={4}
-          className={cn(inputCls, "h-auto py-2 font-mono text-[11px]")}
+          className={cn(inputCls, "h-auto py-2 font-mono text-2xs")}
           autoComplete="off"
           spellCheck={false}
         />
@@ -381,7 +381,7 @@ function SyncSettings({ initial }: { initial: SyncConfig }) {
       footer={
         <>
           <Button size="sm" onClick={save} disabled={state === "saving"}>
-            {state === "saving" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            {state === "saving" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Save
           </Button>
           {state === "saved" && <span className="text-xs text-muted-foreground">Saved</span>}
@@ -482,7 +482,7 @@ function NotifySettings({ initial }: { initial: NotifyConfig }) {
   const ready = !!(notify.signalUrl && notify.signalNumber && notify.signalTo)
   const button = (what: "save" | "test" | "recap", label: string, variant?: "outline") => (
     <Button size="sm" variant={variant} onClick={() => run(what)} disabled={!!busy || (what !== "save" && !ready)}>
-      {busy === what && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+      {busy === what && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       {label}
     </Button>
   )

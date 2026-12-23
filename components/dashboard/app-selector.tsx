@@ -126,7 +126,7 @@ function InlineList({ apps, selectedAppId, onSelect, onToggleVisibility, detail,
         <AppIcon app={app} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-medium text-foreground">{app.name.split(":")[0]}</span>
-          <span className="truncate text-[11px] text-muted-foreground">{detail ? detail(app) : `${fmtCompact(app.first_time_downloads)} downloads`}</span>
+          <span className="truncate text-2xs text-muted-foreground">{detail ? detail(app) : `${fmtCompact(app.first_time_downloads)} downloads`}</span>
         </span>
       </button>
       <button
@@ -162,7 +162,7 @@ function InlineList({ apps, selectedAppId, onSelect, onToggleVisibility, detail,
               </span>
               <span className="flex min-w-0 flex-col">
                 <span className="text-sm font-medium text-foreground">All Apps</span>
-                <span className="truncate text-[11px] text-muted-foreground">{allDetail ?? `${fmtCompact(allDownloads)} downloads`}</span>
+                <span className="truncate text-2xs text-muted-foreground">{allDetail ?? `${fmtCompact(allDownloads)} downloads`}</span>
               </span>
             </button>
           </li>

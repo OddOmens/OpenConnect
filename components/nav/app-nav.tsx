@@ -31,7 +31,7 @@ export function TabBar({ active }: { active: NavPage }) {
             href={href}
             aria-current={active === page ? 'page' : undefined}
             className={cn(
-              'flex flex-1 flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium [-webkit-touch-callout:none]',
+              'flex flex-1 flex-col items-center justify-center gap-0.5 pt-1 text-2xs font-medium [-webkit-touch-callout:none]',
               active === page ? 'text-tint' : 'text-muted-foreground'
             )}
           >

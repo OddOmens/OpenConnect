@@ -21,7 +21,7 @@ export const KPIS = {
   downloads: 'First-Time Downloads',
   redownloads: 'Redownloads',
   updates: 'Updates',
-  iap: 'In-App Purchases',
+  iap: 'In-App Purchases',  // units, subscription renewals included
   proceeds: 'Proceeds',
   impressions: 'Impressions',
   pageViews: 'Product Page Views',
@@ -32,9 +32,10 @@ export const KPIS = {
   reach: 'Countries Reached',
   bestRank: 'Best Chart Rank',
   // Worked out from the numbers above.
-  conversion: 'Conversion Rate',
+  conversion: 'Page Conversion',
   pageViewRate: 'Page View Rate',
-  impressionConversion: 'Impression Conversion',
+  // Apple's own "Conversion Rate" in App Analytics is downloads ÷ impressions.
+  impressionConversion: 'Conversion Rate',
   proceedsPerDownload: 'Proceeds per Download',
   purchasesPerDownload: 'Purchases per Download',
   redownloadShare: 'Redownload Share',
@@ -52,14 +53,16 @@ export const KPI_GROUPS: { label: string; ids: KpiId[] }[] = [
 
 /** How each worked-out metric is calculated, for its tooltip. */
 export const KPI_FORMULAS: Partial<Record<KpiId, string>> = {
-  conversion: 'First-time downloads ÷ product page views',
+  proceeds: 'Your net proceeds after Apple’s commission, converted at the latest exchange rates',
+  iap: 'In-app purchase units, subscription renewals included',
+  conversion: 'First-time downloads ÷ product page views. Downloads straight from search results skip the page, so this can pass 100%.',
   pageViewRate: 'Product page views ÷ impressions',
-  impressionConversion: 'First-time downloads ÷ impressions',
-  proceedsPerDownload: 'Proceeds ÷ first-time downloads',
-  purchasesPerDownload: 'In-app purchase units ÷ first-time downloads',
+  impressionConversion: 'First-time downloads ÷ impressions (Apple’s Conversion Rate)',
+  proceedsPerDownload: 'All proceeds (renewals from earlier customers too) ÷ first-time downloads',
+  purchasesPerDownload: 'In-app purchase units, subscription renewals included ÷ first-time downloads',
   redownloadShare: 'Redownloads ÷ all downloads (first-time and redownloads)',
-  downloadsPerDay: 'First-time downloads ÷ days in the range',
-  proceedsPerDay: 'Proceeds ÷ days in the range',
+  downloadsPerDay: 'First-time downloads ÷ days Apple has reported in the range',
+  proceedsPerDay: 'Proceeds ÷ days Apple has reported in the range',
 }
 
 // Metrics added after a dashboard was set up start hidden, except these.
@@ -85,7 +88,7 @@ export const APP_COLUMNS = {
   proceeds: 'Proceeds',
   impressions: 'Impressions',
   page_views: 'Page Views',
-  conversion: 'Conversion',    // first-time downloads ÷ page views
+  conversion: 'Page Conversion',    // first-time downloads ÷ page views
 } as const
 export type AppColumn = keyof typeof APP_COLUMNS
 
@@ -188,7 +191,7 @@ export const SHARE_STATS = {
   impressions: 'Impressions',
   pageViews: 'Product Page Views',
   redownloads: 'Redownloads',
-  iap: 'In-App Purchases',
+  iap: 'In-App Purchases',  // units, subscription renewals included
   bestRank: 'Best Chart Rank',
   storefronts: 'Storefronts',
   updates: 'Updates',

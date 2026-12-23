@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenConnect</title>
+  <link rel="stylesheet" href="picker.css" />
+</head>
+<body>
+  <main>
+    <img src="logo.svg" alt="" class="logo" width="72" height="72" />
+    <h1>Connect to OpenConnect</h1>
+    <p class="lead">Enter the address of your OpenConnect server, the same one you open in a browser.</p>
+
+    <form id="form" novalidate>
+      <label for="url">Server address</label>
+      <input id="url" name="url" type="text" inputmode="url" autocomplete="url" spellcheck="false"
+             autocapitalize="off" placeholder="https://openconnect.your-tailnet.ts.net" required autofocus />
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button type="button" id="cancel" class="secondary" hidden>Cancel</button>
+        <button type="submit" id="connect">Connect</button>
+      </div>
+    </form>
+
+    <p class="hint">No port given? OpenConnect's usual <code>3000</code> is tried first.</p>
+  </main>
+  <script src="picker.js"></script>
+</body>
+</html>

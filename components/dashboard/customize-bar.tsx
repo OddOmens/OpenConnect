@@ -27,7 +27,7 @@ export function CustomizeBar({ prefs, onPrefs, onReset, onDone }: { prefs: UiPre
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" disabled={!hidden.length}>
-              <Plus className="mr-1.5 h-4 w-4" /> Add a section
+              <Plus className="h-4 w-4" /> Add a section
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
@@ -48,7 +48,7 @@ export function CustomizeBar({ prefs, onPrefs, onReset, onDone }: { prefs: UiPre
           />
         </label>
         <ConfirmButton variant="ghost" size="sm" question="Put the dashboard layout back to the defaults?" confirmLabel="Reset layout" onConfirm={onReset}>
-          <RotateCcw className="mr-1.5 h-4 w-4" /> Reset
+          <RotateCcw className="h-4 w-4" /> Reset
         </ConfirmButton>
         <Button asChild variant="ghost" size="sm">
           <Link href="/settings#customize">More options</Link>

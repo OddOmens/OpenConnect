@@ -8,7 +8,8 @@ import { inputCls } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 import { fmtCompact, fmtDate } from '@/lib/format'
 import { countryToFlag, territoryName } from '@/lib/territories'
-import { keywordCoverage, type Coverage } from '@/lib/aso-audit'
+import { isOpening, keywordCoverage, type Coverage } from '@/lib/aso-audit'
+import { addDays, pacificToday } from '@/lib/dates'
 import type { AsoOverview, KeywordRow } from '@/lib/aso'
 import type { SearchHit } from '@/lib/itunes-client'
 import { asoAction, countryListing } from './aso-view'
@@ -23,8 +24,14 @@ const COVERAGE: Record<Coverage, { label: string; cls: string; title: string }> 
   missing: { label: 'Missing', cls: 'bg-red-500/15 text-red-700 dark:text-red-300', title: 'None of its words are in the name, subtitle or keyword field: the app can’t rank well for it.' },
 }
 
-function RankBadge({ rank }: { rank: number | null }) {
-  if (rank == null) return <span className="text-muted-foreground" title="Not in the top 200">200+</span>
+function RankBadge({ rank, checked, total }: { rank: number | null; checked: string | null; total: number }) {
+  if (!checked) return <span className="text-muted-foreground" title="Not checked yet: ranks come with the next store sync">—</span>
+  if (rank == null) {
+    // Apple returns at most 200 results; fewer means the app isn't anywhere in them.
+    return total < 200
+      ? <span className="text-muted-foreground" title={`Not among the ${total} results App Store search returned`}>Not in {total}</span>
+      : <span className="text-muted-foreground" title="Not in the top 200">200+</span>
+  }
   return (
     <span
       className={cn(
@@ -37,14 +44,25 @@ function RankBadge({ rank }: { rank: number | null }) {
   )
 }
 
-/** Rank change since `then`: positive = better (moved up). */
-function delta(now: number | null, then: number | null | undefined): number | null {
+/**
+ * Rank change since `then`: positive = better (moved up). Into or out of the top 200 has no
+ * honest number of places ("200+ → 50" isn't +151), so those are 'new' and 'out'.
+ */
+function delta(now: number | null, then: number | null | undefined): number | 'new' | 'out' | null {
   if (then === undefined) return null
-  return (then ?? 201) - (now ?? 201)
+  if (then == null && now == null) return 0
+  if (then == null) return 'new'
+  if (now == null) return 'out'
+  return then - now
 }
 
-function Delta({ value }: { value: number | null }) {
+/** For sorting: entering the top 200 sorts as a big gain, leaving it as a big drop. */
+const deltaSort = (d: ReturnType<typeof delta>) => (d === 'new' ? 500 : d === 'out' ? -500 : d ?? -999)
+
+function Delta({ value }: { value: ReturnType<typeof delta> }) {
   if (value == null) return <span className="text-muted-foreground">—</span>
+  if (value === 'new') return <span className="text-emerald-600 dark:text-emerald-400" title="Entered the top 200">New</span>
+  if (value === 'out') return <span className="text-red-600 dark:text-red-400" title="Left the top 200">Out</span>
   if (value === 0) return <span className="text-muted-foreground">0</span>
   const up = value > 0
   return (
@@ -87,17 +105,18 @@ function Meter({ value, tone, title }: { value: number | null; tone: 'pop' | 'di
 
 function popularityTitle(k: KeywordRow, supported: boolean) {
   if (k.popularity == null) return supported ? 'Estimated on the next check.' : 'App Store suggestions aren’t available for this storefront.'
-  if (!k.hintPrefix) return 'App Store search doesn’t suggest it even when typed in full: rarely searched.'
+  if (!k.hintPrefix) return 'Estimate. App Store search doesn’t suggest it even when typed in full: rarely searched.'
   const typed = [...k.hintPrefix].length
   const total = [...k.keyword].length
-  return `Suggested after typing “${k.hintPrefix}” (${typed} of ${total} letters)${k.hintPosition ? `, as suggestion #${k.hintPosition + 1}` : ', as the first suggestion'}. The fewer letters, the more it’s searched.`
+  return `Estimate. Suggested after typing “${k.hintPrefix}” (${typed} of ${total} letters)${k.hintPosition ? `, as suggestion #${k.hintPosition + 1}` : ', as the first suggestion'}. The fewer letters, the more it’s likely searched.`
 }
 
 function difficultyTitle(k: KeywordRow) {
   if (k.difficulty == null) return 'Known after the first check.'
   const ten = k.top.slice(0, 10)
   const median = [...ten].map((h) => h.ratings).sort((a, b) => a - b)[Math.floor(ten.length / 2)] ?? 0
-  return `The top 10 have a median of ${fmtCompact(median)} ratings. Higher means the top spots are harder to win.`
+  const titled = ten.filter((h) => k.keyword.split(/\s+/).every((w) => h.name.toLowerCase().includes(w))).length
+  return `Estimate. The top 10 have a median of ${fmtCompact(median)} ratings, and ${titled} of them have the keyword in their name. Higher means the top spots are harder to win.`
 }
 
 function AppIcon({ src, size = 28 }: { src: string | null; size?: number }) {
@@ -159,7 +178,7 @@ export function KeywordsPanel({
       switch (sort.key) {
         case 'keyword': return k.keyword
         case 'rank': return k.rank ?? 999
-        case 'change': return delta(k.rank, k.rank7) ?? -999
+        case 'change': return deltaSort(delta(k.rank, k.rank7))
         case 'popularity': return k.popularity ?? -1
         case 'difficulty': return k.difficulty ?? 999
       }
@@ -237,7 +256,7 @@ export function KeywordsPanel({
         />
         <Button type="submit" size="sm" disabled={busy || !input.trim()} className="shrink-0">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-          <span className="ml-1.5">Track</span>
+          <span>Track</span>
         </Button>
       </form>
       {error && <p className="mb-3 text-xs text-red-600 dark:text-red-400">{error}</p>}
@@ -277,7 +296,8 @@ export function KeywordsPanel({
             <tbody>
               {rows.map((k) => {
                 const coverage = keywordCoverage(k.keyword, listing)
-                const opening = (k.popularity ?? 0) >= 35 && (k.difficulty ?? 100) <= 45 && (k.rank == null || k.rank > 10)
+                const opening = isOpening(k)
+                const stale = !!k.checked && k.checked < addDays(pacificToday(), -2)
                 const expanded = open === k.keyword
                 return (
                   <Fragment key={k.keyword}>
@@ -286,13 +306,16 @@ export function KeywordsPanel({
                         <button onClick={() => setOpen(expanded ? null : k.keyword)} className="inline-flex items-center gap-1.5 text-left font-medium hover:underline" aria-expanded={expanded}>
                           <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', !expanded && '-rotate-90')} />
                           {k.keyword}
-                          {opening && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-label="Opening: searched often and beatable" />}
+                          {opening && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-label="Opening: searched fairly often (estimate) and a beatable top 10" />}
                         </button>
-                        <div className="pl-5 text-[11px] text-muted-foreground">
+                        <div className="pl-5 text-2xs text-muted-foreground">
                           {k.source === 'listing' ? `${k.locale && k.locale !== listing?.locale ? `${k.locale} ` : ''}keyword field` : 'added by you'}
                         </div>
                       </td>
-                      <td className="px-3 py-2" title={k.best ? `Best: ${k.best}` : undefined}><RankBadge rank={k.rank} /></td>
+                      <td className="px-3 py-2" title={k.best ? `Best: ${k.best}` : undefined}>
+                        <RankBadge rank={k.rank} checked={k.checked} total={k.total} />
+                        {stale && <div className="mt-0.5 text-xs text-amber-600 dark:text-amber-400" title="The last checks of this keyword failed; this is the last rank found">{fmtDate(k.checked!, { month: 'short', day: 'numeric' })}</div>}
+                      </td>
                       <td className="px-3 py-2"><Delta value={delta(k.rank, k.rank7)} /></td>
                       <td className="px-3 py-2"><Sparkline history={k.history} /></td>
                       <td className="px-3 py-2"><Meter value={k.popularity} tone="pop" title={popularityTitle(k, supported)} /></td>
@@ -346,19 +369,19 @@ export function KeywordsPanel({
                 key={idea.word}
                 onClick={() => add([idea.word])}
                 disabled={busy}
-                title={`In ${idea.apps.length} app names: ${idea.apps.join(' · ')}`}
+                title={`In the names of ${idea.count} competing apps: ${idea.apps.join(' · ')}${idea.count > idea.apps.length ? ' …' : ''}`}
                 className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-xs hover:bg-accent"
               >
                 <Plus className="h-3 w-3 text-muted-foreground" />
                 {idea.word}
-                <span className="text-muted-foreground">{idea.apps.length}</span>
+                <span className="text-muted-foreground">{idea.count}</span>
               </button>
             ))}
           </div>
         </div>
       )}
       <p className="mt-4 text-xs text-muted-foreground">
-        Ranks come from Apple’s public search API, which follows App Store search closely but not exactly. Popularity is estimated from App Store search suggestions; difficulty from the ratings of the top 10 and whether the keyword is in their names. ★ marks openings: searched often, beatable, and you’re not in the top 10 yet.
+        Ranks come from Apple’s public search API, which follows App Store search closely but not exactly. Popularity is estimated from App Store search suggestions; difficulty from the ratings of the top 10 and whether the keyword is in their names. Both are estimates, so treat them as a guide. ★ marks openings: by those estimates searched fairly often with a beatable top 10, and you’re not in it yet.
       </p>
     </Section>
   )
@@ -401,7 +424,7 @@ function KeywordDetail({ row, overview: o, tracked, onTrack }: { row: KeywordRow
                 <AppIcon src={h.icon} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{h.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
+                  <span className="block truncate text-2xs text-muted-foreground">
                     {h.rating != null ? `★ ${h.rating.toFixed(1)} · ` : ''}{fmtCompact(h.ratings)} ratings{titled ? ' · keyword in name' : ''}
                   </span>
                 </span>
@@ -426,7 +449,7 @@ function KeywordDetail({ row, overview: o, tracked, onTrack }: { row: KeywordRow
             ))}
           </div>
         )}
-        <p className="mt-3 text-[11px] text-muted-foreground">What people type that starts with “{row.keyword}”, most searched first.</p>
+        <p className="mt-3 text-2xs text-muted-foreground">What people type that starts with “{row.keyword}”, most searched first.</p>
       </div>
     </div>
   )

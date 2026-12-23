@@ -72,9 +72,9 @@ function CopyBlock({ label, text, hint }: { label: string; text: string; hint?: 
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
           {label}
-          {hint && <span className="ml-1.5 text-[11px] opacity-70">{hint}</span>}
+          {hint && <span className="ml-1.5 text-2xs opacity-70">{hint}</span>}
         </span>
-        <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px]" onClick={copy}>
+        <Button variant="ghost" size="xs" className="h-6 px-1.5 text-2xs" onClick={copy}>
           {done ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
           {done ? 'Copied' : 'Copy'}
         </Button>
@@ -151,9 +151,9 @@ function ReviewPicker({ info, picked, onPick }: { info: PromoScreens | null; pic
   return (
     <Section
       title="Review"
-      aside={picked && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onPick(undefined)} title="Show the newest short 5★ review">Reset</Button>}
+      aside={picked && <Button variant="ghost" size="xs" onClick={() => onPick(undefined)} title="Show the newest short 5★ review">Reset</Button>}
     >
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-2xs text-muted-foreground">
         {picked ? 'Picked by you.' : 'The newest short 5★ review. Pick any review to show it instead.'} Long reviews get smaller text.
       </p>
       {!info ? (
@@ -179,7 +179,7 @@ function ReviewPicker({ info, picked, onPick }: { info: PromoScreens | null; pic
                           {'★'.repeat(r.rating)}
                           <span className="text-muted-foreground/40">{'★'.repeat(5 - r.rating)}</span>
                         </span>
-                        {on && <span className="rounded bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">On the card</span>}
+                        {on && <span className="rounded bg-primary px-1.5 py-px text-2xs font-semibold text-primary-foreground">On the card</span>}
                       </span>
                       {r.title && <span className="block font-semibold">{r.title}</span>}
                       <span className="line-clamp-3 block">{r.body}</span>
@@ -351,7 +351,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
           <Row label="Accent">
             <button
               onClick={() => setOwn({ accent: undefined })}
-              className={cn('h-6 rounded-full border px-2 text-[11px]', own.accent ? 'border-border text-muted-foreground' : 'border-foreground')}
+              className={cn('h-6 rounded-full border px-2 text-2xs', own.accent ? 'border-border text-muted-foreground' : 'border-foreground')}
               title="Same as all cards"
             >
               All
@@ -380,7 +380,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
             <Row label="iPhone">
               <button
                 onClick={() => setOwn({ frameColor: undefined })}
-                className={cn('h-6 rounded-full border px-2 text-[11px]', own.frameColor ? 'border-border text-muted-foreground' : 'border-foreground')}
+                className={cn('h-6 rounded-full border px-2 text-2xs', own.frameColor ? 'border-border text-muted-foreground' : 'border-foreground')}
                 title="Same as all cards"
               >
                 All
@@ -415,7 +415,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground">Badges</span>
-                <span className="text-[11px] text-muted-foreground">{own.badges?.length ? 'This card’s own, in order' : 'Rating + the numbers above'}</span>
+                <span className="text-2xs text-muted-foreground">{own.badges?.length ? 'This card’s own, in order' : 'Rating + the numbers above'}</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {(Object.keys(BADGES) as BadgeId[]).map((id) => {
@@ -430,7 +430,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
                       onClick={() => setOwn({ badges: position >= 0 ? mine.filter((x) => x !== id) : [...mine, id].slice(-4) })}
                       title={off ? 'Not for this app yet' : fig?.chip}
                       className={cn(
-                        'flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors disabled:opacity-40',
+                        'flex h-7 items-center gap-1 rounded-full border px-2.5 text-2xs transition-colors disabled:opacity-40',
                         position >= 0 ? 'border-foreground bg-accent text-foreground' : 'border-border text-muted-foreground hover:text-foreground',
                       )}
                     >
@@ -441,7 +441,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
                   )
                 })}
               </div>
-              <p className="text-[11px] text-muted-foreground">Pick up to 4, in the order they should show. None picked: the rating and the numbers above.</p>
+              <p className="text-2xs text-muted-foreground">Pick up to 4, in the order they should show. None picked: the rating and the numbers above.</p>
             </div>
           )}
           {(template === 'number' || template === 'rated') && (
@@ -498,7 +498,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
               onCommit={(v) => setOwn({ [k]: v })}
             />
           ))}
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             Empty uses the text for all cards, or the template&apos;s own (shown faded). Anything typed here replaces what the card works out, numbers included. Line breaks in a headline are kept; put *stars* around the words to
             accent.
           </p>
@@ -516,7 +516,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
           })
           return (
             <Section title="Post">
-              <p className="text-[11px] text-muted-foreground">Words to go with this card, from the same wording. Edit to taste before posting.</p>
+              <p className="text-2xs text-muted-foreground">Words to go with this card, from the same wording. Edit to taste before posting.</p>
               <CopyBlock label="Caption" hint="Instagram · Threads · TikTok · LinkedIn" text={`${post.caption}\n\n${post.hashtags.join(' ')}`} />
               <CopyBlock label="Short post" hint={`X · ${post.short.length > 280 ? 'over' : 'fits'} 280`} text={post.short} />
               <CopyBlock label="Alt text" hint="for screen readers" text={post.alt} />
@@ -527,9 +527,9 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
         {uses.shots > 0 && (
           <Section
             title="Screenshots"
-            aside={ownShots.length > 0 && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOwn({ shots: undefined })} title="Use the toolbar's screenshots">Reset</Button>}
+            aside={ownShots.length > 0 && <Button variant="ghost" size="xs" onClick={() => setOwn({ shots: undefined })} title="Use the toolbar's screenshots">Reset</Button>}
           >
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               {ownShots.length ? 'This card’s own, in order.' : 'Same as all cards. Click to give this card its own.'} It shows up to {uses.shots}
               {template === 'update' ? ' (on 16:9 only)' : ''}.
             </p>
@@ -552,7 +552,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
         {uses.quotes && (
           <Section
             title="Reviews"
-            aside={ownQuotes.length > 0 && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOwn({ quotes: undefined })} title="Use the best short reviews">Reset</Button>}
+            aside={ownQuotes.length > 0 && <Button variant="ghost" size="xs" onClick={() => setOwn({ quotes: undefined })} title="Use the best short reviews">Reset</Button>}
           >
             <Row label="Show">
               <Segmented
@@ -561,7 +561,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
                 options={([3, 1] as ReviewCount[]).map((n) => ({ value: String(n), label: REVIEW_COUNTS[n] }))}
               />
             </Row>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               {reviewCount === 1
                 ? ownQuotes.length ? 'Picked.' : 'The best short 5★ review. Pick one to choose it yourself.'
                 : ownQuotes.length ? 'Picked, in order: the first in front, the others fanned out behind it.' : 'The best short 5★ reviews. Pick up to 3 to choose them yourself; the first goes in front.'}
@@ -579,7 +579,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
                         aria-pressed={order > 0}
                         className={cn('flex w-full gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors', order > 0 ? 'border-foreground/40 bg-accent' : 'border-border hover:bg-accent/50')}
                       >
-                        <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold', order > 0 ? 'bg-primary text-primary-foreground' : 'border border-border')}>{order || ''}</span>
+                        <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-2xs font-semibold', order > 0 ? 'bg-primary text-primary-foreground' : 'border border-border')}>{order || ''}</span>
                         <span className="min-w-0">
                           <span className="line-clamp-2">“{q.body}”</span>
                           <span className="text-muted-foreground">{q.reviewer}</span>
@@ -597,7 +597,7 @@ export function PromoCardPanel({ template, appId, mk, updateMk, info, toolbarSho
       </div>
 
       <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
-        {videoError && <span className="mr-auto text-[11px] text-destructive">The MP4 couldn&apos;t be made.</span>}
+        {videoError && <span className="mr-auto text-2xs text-destructive">The MP4 couldn&apos;t be made.</span>}
         {animated && (
           <Button size="sm" variant="outline" className="gap-1.5" disabled={savingVideo} onClick={saveVideo} title="6-second H.264 video for Reels, TikTok, Shorts and X">
             {savingVideo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}

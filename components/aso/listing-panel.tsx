@@ -8,7 +8,7 @@ import { selectSmCls, textareaCls } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 import { fmtCompact, fmtDate } from '@/lib/format'
 import { countryToFlag } from '@/lib/territories'
-import { LIMITS, auditListing, cleanKeywords, keywordCoverage, words, type AuditIssue, type KeywordTerm } from '@/lib/aso-audit'
+import { LIMITS, SCORE_FORMULA, auditListing, cleanKeywords, keywordCoverage, words, type AuditIssue, type KeywordTerm } from '@/lib/aso-audit'
 import type { AsoOverview, ListingLocale } from '@/lib/aso'
 import { asoAction } from './aso-view'
 
@@ -254,25 +254,25 @@ function LocaleDetail({
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button size="sm" variant="outline" className="h-8" onClick={() => setDraft(cleanKeywords(edited, { category }))} title="Remove spaces, repeats, generic words and words already in the name or subtitle">
-              <Wand2 className="mr-1.5 h-3.5 w-3.5" /> Clean up
+            <Button size="sm" variant="outline" onClick={() => setDraft(cleanKeywords(edited, { category }))} title="Remove spaces, repeats, generic words and words already in the name or subtitle">
+              <Wand2 className="h-3.5 w-3.5" /> Clean up
             </Button>
-            <Button size="sm" variant="outline" className="h-8" onClick={copy}>
-              {copied ? <Check className="mr-1.5 h-3.5 w-3.5" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy'}
+            <Button size="sm" variant="outline" onClick={copy}>
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy'}
             </Button>
             {changed && saveTo && (
-              <Button size="sm" className="h-8" onClick={save} disabled={saving || len(draft) > LIMITS.keywords} title={`Write these keywords to version ${saveTo} in App Store Connect`}>
-                {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1.5 h-3.5 w-3.5" />} Save to {saveTo}
+              <Button size="sm" onClick={save} disabled={saving || len(draft) > LIMITS.keywords} title={`Write these keywords to version ${saveTo} in App Store Connect`}>
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Save to {saveTo}
               </Button>
             )}
             {changed && (
-              <Button size="sm" variant="ghost" className="h-8" onClick={() => setDraft(listing.keywords)}>
-                <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reset
+              <Button size="sm" variant="ghost" onClick={() => setDraft(listing.keywords)}>
+                <RotateCcw className="h-3.5 w-3.5" /> Reset
               </Button>
             )}
             <span className="text-xs text-muted-foreground">
               {changed ? (
-                <>Score {original.score} → <b className="text-foreground">{audit.score}</b>. {saveTo ? 'Nothing is sent to Apple until you save.' : 'Paste it into App Store Connect with your next version.'}</>
+                <>Search space used {original.score}% → <b className="text-foreground">{audit.score}%</b>. {saveTo ? 'Nothing is sent to Apple until you save.' : 'Paste it into App Store Connect with your next version.'}</>
               ) : saveTo ? 'Edit to try changes; Save writes them to the version being prepared.' : 'Edit here to try changes; nothing is sent to Apple.'}
             </span>
           </div>
@@ -288,9 +288,9 @@ function LocaleDetail({
       <div>
         <div className="mb-3 flex items-baseline gap-3">
           <span className={cn('text-4xl font-semibold tabular-nums', audit.score >= 80 ? 'text-emerald-600 dark:text-emerald-400' : audit.score >= 60 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400')}>
-            {audit.score}
+            {audit.score}%
           </span>
-          <span className="text-sm text-muted-foreground">listing score for {listing.locale_name}</span>
+          <span className="text-sm text-muted-foreground" title={SCORE_FORMULA}>of the indexed characters do work in {listing.locale_name}</span>
         </div>
         <Issues issues={audit.issues} />
       </div>

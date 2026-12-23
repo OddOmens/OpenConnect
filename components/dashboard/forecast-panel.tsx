@@ -235,9 +235,9 @@ function WhatIf({ data, currency, lift, setLift, conversion, setConversion }: Wh
             ["Downloads", fmtCompact(f.downloads), `${pct(f.downloadsPerView, 1)} of page views`],
           ].map(([label, value, hint]) => (
             <div key={label} className="rounded-md bg-muted/50 px-2 py-2">
-              <dt className="text-[11px] text-muted-foreground">{label}</dt>
+              <dt className="text-2xs text-muted-foreground">{label}</dt>
               <dd className="text-base font-semibold tabular-nums">{value}</dd>
-              {hint && <dd className="text-[11px] text-muted-foreground">{hint}</dd>}
+              {hint && <dd className="text-2xs text-muted-foreground">{hint}</dd>}
             </div>
           ))}
         </dl>
@@ -311,7 +311,7 @@ function WhatIf({ data, currency, lift, setLift, conversion, setConversion }: Wh
             )}
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           Assumes the extra impressions convert like today&apos;s. Downloads that don&apos;t come from an App Store impression (links, the web) are in the projection but don&apos;t grow with it.
         </p>
       </div>

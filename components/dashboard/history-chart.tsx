@@ -33,6 +33,8 @@ export interface CoarseHistory {
   yearly: boolean
   dailyFrom: string | null
   monthlyFrom: string | null
+  /** Days at the start of the range that only exist inside a monthly or yearly total, so aren't counted. */
+  uncounted?: { start: string; end: string } | null
 }
 
 interface Props {

@@ -14,6 +14,9 @@
 @theme {
   /* Inter, as in Coffer and Quire; studio-nav.module.css uses the same stack. */
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  /* The smallest type: captions, badges and meta lines (was text-2xs and text-2xs by hand). */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));

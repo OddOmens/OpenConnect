@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { fmtCompact } from '@/lib/format'
 import type { PortfolioApp } from '@/lib/aso'
 import type { Days } from './aso-view'
+import { SCORE_FORMULA } from '@/lib/aso-audit'
 
 const short = (name: string) => name.split(':')[0]
 
@@ -113,7 +114,7 @@ export function PortfolioPanel({ apps, days, onDays, onSelect }: { apps: Portfol
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="py-2 pl-6 pr-3 font-medium">App</th>
-                  <th className="px-3 py-2 font-medium" title="The primary language's listing, scored on how well it uses the name, subtitle and keyword field">Listing</th>
+                  <th className="px-3 py-2 font-medium" title={`The primary language's listing. ${SCORE_FORMULA}`}>Listing</th>
                   <th className="px-3 py-2 font-medium" title="Keyword-field characters that do nothing, and ones left unused">Keyword field</th>
                   <th className="px-3 py-2 text-right font-medium">Languages</th>
                   <th className="px-3 py-2 text-right font-medium" title="Tracked keywords in the top 10, across every storefront">Top 10</th>

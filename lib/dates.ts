@@ -133,15 +133,19 @@ export function resolveRange(range: string | null, start?: string | null, end?: 
 }
 
 /**
- * The period a range is compared against: a month with the whole month before it (also
- * while the current month is still running), anything else (a single day too) with the
- * equally long stretch right before it.
+ * The period a range is compared against. A whole month: the whole month before it. A month
+ * still running (or not fully reported): the same days of the month before, so Dec 1-21 is
+ * compared with Nov 1-21, not all of November. Anything else (a single day too): the equally
+ * long stretch right before it. `end` is the last day reported, not the last day of the range.
  */
 export function previousRange(range: string | null, start: string, end: string) {
   const month = range?.match(MONTH_RANGE)?.[1];
   if (month) {
     const prev = addMonths(month, -1);
-    return { start: `${prev}-01`, end: lastDayOfMonth(prev) };
+    const prevLast = lastDayOfMonth(prev);
+    if (end >= lastDayOfMonth(month)) return { start: `${prev}-01`, end: prevLast };
+    const sameDay = addDays(`${prev}-01`, daysBetween(start, end).length - 1);
+    return { start: `${prev}-01`, end: sameDay < prevLast ? sameDay : prevLast };
   }
   const len = daysBetween(start, end).length;
   return { start: addDays(start, -len), end: addDays(start, -1) };

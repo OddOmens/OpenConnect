@@ -246,7 +246,7 @@ export function SyncStatusButton({ sync }: { sync: ReturnType<typeof useSyncStat
                   {status.coverage.reports.find((r) => r.lastError)!.lastError}
                 </p>
               )}
-              <p className="mt-2 text-[11px] text-muted-foreground">
+              <p className="mt-2 text-2xs text-muted-foreground">
                 The newest day or two usually show as “to fetch” until Apple publishes them.
               </p>
             </div>

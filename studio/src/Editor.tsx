@@ -3,7 +3,7 @@ import type { App, AppSummary, CreativeId, DeviceId, Slide } from './shared/type
 import { applyPreset, deepMerge } from './shared/presets';
 import { DEVICES } from './shared/devices';
 import { api, CLIENT_ID } from './api';
-import { AppRail } from './components/AppRail';
+import { AppRail, type RailHost } from './components/AppRail';
 import { Topbar } from './components/Topbar';
 import { SetsBoard } from './components/SetsBoard';
 import { PRIMARY_SET, setList, setView } from './shared/sets';
@@ -42,7 +42,8 @@ const readParams = () => {
   };
 };
 
-export function Editor() {
+/** `host`: the page around the editor (OpenConnect) puts its own header, places and settings in the side panel. */
+export function Editor({ host }: { host?: RailHost } = {}) {
   const [apps, setApps] = useState<AppSummary[] | null>(null);
   const [appId, setAppId] = useState<string | null>(() => readParams().app ?? localStorage.getItem('appshot.app'));
   const [app, setApp] = useState<App | null>(null);
@@ -359,6 +360,7 @@ export function Editor() {
     <div className="shell" data-left={panels.left ? 'open' : 'closed'} data-right={panels.right && app ? 'open' : 'closed'}>
       {panels.left && (
       <AppRail
+        host={host}
         onClose={() => setPanels((p) => ({ ...p, left: false }))}
         ui={ui}
         apps={apps ?? []}

@@ -1,6 +1,6 @@
-/* The dashboard's top bar (components/nav/app-nav.tsx), drawn with the studio's own colours: the
-   studio page has no Tailwind. Sizes are in px so they match the dashboard whatever the studio's
-   UI scale is. */
+/* OpenConnect's side bar (components/nav/app-frame.tsx) inside the studio's side panel, drawn
+   here because the studio page has no Tailwind. Colours are the studio's own tokens (the same
+   neutral greys); sizes are in px so they match the dashboard whatever the studio's UI scale is. */
 .frame {
   display: flex;
   flex-direction: column;
@@ -15,99 +15,111 @@
 .frame :global(.shell) {
   height: 100%;
 }
-.bar {
-  flex-shrink: 0;
-  padding-top: env(safe-area-inset-top);
-  -webkit-user-select: none;
-  user-select: none;
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
-  color: var(--foreground);
+
+/* The panel a little wider (the dashboard's w-64, less its 8px gap), its header like the dashboard's. */
+.frame :global(.shell:has(.rail.hosted)) {
+  --left-w: 248px;
+}
+.frame :global(.rail.hosted .brand) {
+  height: auto;
+  gap: 4px;
+  padding: 12px 12px 4px;
+  border-bottom: 0;
+}
+
+.brand,
+.places,
+.foot,
+.bar,
+.tabBar {
   /* The dashboard's font-sans: Inter, as in Coffer and Quire. */
   font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   font-feature-settings: "cv11", "ss03";
-  font-size: 14px;
-  line-height: 20px;
-}
-/* Centred and capped like the dashboard's bar (max-w-screen-2xl). */
-.inner {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  max-width: 1536px;
-  height: 56px;
-  margin: 0 auto;
-  padding: 0 32px;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .brand {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
-  font-size: 16px;
-  line-height: 24px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--foreground);
+  text-decoration: none;
+  font-size: 15px;
+  line-height: 20px;
   font-weight: 600;
   letter-spacing: -0.025em;
-  color: inherit;
-  text-decoration: none;
 }
-.tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.tab,
-.icon {
-  display: flex;
-  align-items: center;
-  height: 32px;
+.brand img {
+  flex-shrink: 0;
   border-radius: 6px;
-  color: var(--muted-foreground);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.brand span,
+.item span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.places {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 8px 4px;
+}
+.foot {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
   text-decoration: none;
+  font-size: 14px;
+  line-height: 20px;
   transition: background-color 0.15s, color 0.15s;
 }
-.tab {
-  gap: 8px;
-  padding: 0 10px;
+.item svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.item:hover,
+.item[aria-current='page'] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.item[aria-current='page'] {
   font-weight: 500;
 }
-.icon {
-  justify-content: center;
-  width: 32px;
-  margin-left: auto;
+.item[aria-current='page'] svg {
+  color: inherit;
 }
-.tab:hover,
-.icon:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-.tab[aria-current='page'] {
-  background: var(--accent);
-  color: var(--foreground);
-}
-@media (max-width: 1023px) {
-  .inner {
-    padding: 0 24px;
-  }
-}
-/* The phone title and tab bar (app-nav.tsx's, in the studio's colours). */
-.title,
+
+/* Phones: a title bar on top and the tab bar along the bottom (app-nav.tsx's). */
+.bar,
 .tabBar {
   display: none;
 }
 @media (max-width: 767px) {
-  .inner {
-    gap: 8px;
-    padding: 0 16px;
-  }
-  .brand,
-  .tabs,
-  .icon {
-    display: none;
-  }
-  .title {
+  .bar {
     display: block;
+    flex-shrink: 0;
+    padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
     font-size: 22px;
     line-height: 28px;
     font-weight: 700;
@@ -120,9 +132,6 @@
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--border);
     background: var(--background);
-    font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-    -webkit-user-select: none;
-    user-select: none;
   }
 }
 .tabBarItem {
@@ -147,8 +156,15 @@
 }
 /* The dashboard's accent (--tint). */
 .tabBarItem[aria-current='page'] {
-  color: #3b5bdb;
+  color: hsl(228 69% 54.5%);
 }
 :global(:root[data-theme='dark']) .tabBarItem[aria-current='page'] {
-  color: #748ffc;
+  color: hsl(228.1 95.8% 72.2%);
+}
+/* Phones have the tab bar instead. */
+@media (max-width: 767px) {
+  .places,
+  .foot {
+    display: none;
+  }
 }

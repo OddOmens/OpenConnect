@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Frame, Images, LayoutGrid, Monitor, Moon, PanelLeftClose, Plus, Sun, Trash2 } from 'lucide-react';
 import { UI_SCALES, useColorTheme, type ColorTheme, type UiScale } from '../theme';
 import type { App, AppSummary } from '../shared/types';
@@ -7,7 +7,15 @@ import { PRESETS } from '../shared/presets';
 import { assetUrl } from '../render/SlideView';
 import { DEVICES } from '../shared/devices';
 
+/** What a host page adds to the side panel: its brand at the top, its places under it, its settings at the foot. */
+export interface RailHost {
+  brand: ReactNode;
+  places: ReactNode;
+  foot: ReactNode;
+}
+
 export function AppRail({
+  host,
   apps,
   current,
   onSelect,
@@ -17,6 +25,7 @@ export function AppRail({
   onClose,
   ui,
 }: {
+  host?: RailHost;
   onClose: () => void;
   /** interface size: setting, setter, and the size in effect */
   ui: [UiScale, (s: UiScale) => void, number];
@@ -32,16 +41,23 @@ export function AppRail({
   const [theme, setTheme] = useColorTheme();
   const [uiScale, setUiScale, uiValue] = ui;
   return (
-    <nav className="rail" aria-label="Apps">
+    <nav className={`rail ${host ? 'hosted' : ''}`} aria-label="Apps">
       <div className="brand">
-        <span className="brand-mark" aria-hidden>
-          <Images size={16} />
-        </span>
-        Studio
+        {host ? (
+          host.brand
+        ) : (
+          <>
+            <span className="brand-mark" aria-hidden>
+              <Images size={16} />
+            </span>
+            Studio
+          </>
+        )}
         <button className="icon-btn panel-toggle" title="Hide panel (⌘/Ctrl + \ hides all)" aria-label="Hide layers panel" onClick={onClose}>
           <PanelLeftClose size={15} />
         </button>
       </div>
+      {host?.places}
       <div className="rail-label">Apps</div>
       <ul className="rail-list">
         {apps.map((a) => {
@@ -119,6 +135,7 @@ export function AppRail({
           ))}
         </div>
       </div>
+      {host?.foot}
     </nav>
   );
 }

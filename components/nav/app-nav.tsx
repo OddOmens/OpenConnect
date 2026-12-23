@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 export type NavPage = 'dashboard' | 'aso' | 'marketing' | 'studio' | 'settings'
 
 // The same places, in the same order, on every page (components/nav/app-frame.tsx). The studio
-// has its own bar in its own styles (components/studio/studio-nav.tsx); keep the two in step.
+// draws the same side bar in its own styles (components/studio/studio-nav.tsx); keep the two in step.
 export const NAV_ITEMS = [
   { page: 'dashboard', href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { page: 'aso', href: '/aso', label: 'ASO', icon: Search },

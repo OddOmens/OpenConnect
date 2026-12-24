@@ -195,16 +195,38 @@ with bundled Noto fonts so the editor and the export match; Arabic and Hebrew ru
 ## Product page header and search results
 
 iOS 27 / iPadOS 27 show two creative assets per app: a **product page header** and a **search results**
-asset. The **Product page** tab edits both: headline, subtitle, app icon and name, where the text sits
-(left, center, or none), up to four screenshots from your slides, and an optional own background. They use
-the app's Style (colors, type, frame) so they match the screenshots. The dashed box is Apple's art safe area;
-text and screenshots are kept inside it. Tick **Include in export** and they're rendered with the
-screenshots into `product-page/`.
+asset. The **Product page** tab edits both.
+
+- **Set up** (on the board bar, or in the Asset panel) fills both in one step from what the app already has:
+  the headline from the first slide's headline or the app's subtitle or name (words you already wrote stay),
+  screenshots from your slides (iPhone first), colors from Style, a layout that suits each asset, and both
+  turned on for export. It's deterministic: no generated text.
+- **Checklist** on the board lists what's missing or weak on each asset: no headline or screenshots, too
+  many words, guideline problems, missing translations, and, measured on the drawn asset, text outside
+  Apple's art safe area or text overlapping screenshots.
+- **Layouts**: text left, centered, text right, one big device, screenshots rising from the bottom edge (cut
+  off by the canvas; their tops stay in the safe area), a straight row, tilted, or screenshots only. Text
+  position (left, center, right, none) and arrangement (fan, big, row, rising) can also be mixed freely.
+  **Copy look to …** gives the other asset the same layout and settings; **Keep both assets matched** keeps
+  them in step.
+- **Fine controls**: headline size, text width, text position up or down, icon and name size, headline,
+  highlight and subtitle colors (empty uses Style), screenshot size, spacing, tilt, sideways and vertical
+  offset, frame (from Style, device or plain), and the search results export size (3840 × 2560 or
+  1920 × 1280). Headline and subtitle per language: in the panel's Translations section, or by picking the
+  language at the top.
+- **Device previews** show the header as the top of a product page on iPhone, iPad and Mac, and the search
+  results asset under a plain search result (icon, name, subtitle, Get). The crops are approximations: Apple
+  publishes only the canvas and the art safe area, which is what survives every crop (`PREVIEW_CROPS` in
+  `src/shared/creatives.ts`).
+
+They use the app's Style (colors, type, frame) unless changed on the asset, so they match the screenshots.
+The dashed box is Apple's art safe area. Tick **Include in export** (or use Set up) and they're rendered with
+the screenshots into `product-page/`.
 
 | Asset | Exported | Art safe area (centered) |
 | --- | --- | --- |
 | Product page header | 3840 × 1646 (21:9) | 1646 × 661 |
-| Search results | 3840 × 2560 (3:2) | 2168 × 1030 |
+| Search results | 3840 × 2560 or 1920 × 1280 (3:2) | 2168 × 1030 (at 3840 wide) |
 
 Sizes from [App Store Connect's creative assets specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications/);
 safe areas from Apple's templates on [App Store asset best practices](https://developer.apple.com/app-store/asset-best-practices/), October 2026.

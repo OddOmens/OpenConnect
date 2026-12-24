@@ -9,6 +9,7 @@ import { SetsBoard } from './components/SetsBoard';
 import { PRIMARY_SET, setList, setView } from './shared/sets';
 import { localize, localizeAppPatch, localizeSlidePatch } from './shared/locales';
 import { CreativesBoard } from './components/CreativesBoard';
+import type { CreativeFit } from './render/CreativeView';
 import { Inspector, type InspectorTab } from './components/Inspector';
 import { ExportDialog } from './components/ExportDialog';
 import { Welcome } from './components/Welcome';
@@ -51,6 +52,8 @@ export function Editor({ host }: { host?: RailHost } = {}) {
   const [selected, setSelected] = useState<string | null>(null);
   const [productPage, setProductPage] = useState(() => readParams().productPage);
   const [creative, setCreative] = useState<CreativeId | null>(null);
+  // What the Product page board measured on each drawn asset (text or screenshots outside the safe area).
+  const [creativeFits, setCreativeFits] = useState<Partial<Record<CreativeId, CreativeFit>>>({});
   // The screenshot set being edited; Slide and Style tabs work on it.
   const [activeSet, setActiveSet] = useState<string>(() => readParams().set);
   // The translation language being edited; null is the base language the slides are written in.
@@ -430,6 +433,9 @@ export function Editor({ host }: { host?: RailHost } = {}) {
                   setCreative(id);
                   if (id) setTab('slide');
                 }}
+                actions={actions}
+                fits={creativeFits}
+                onFit={(id, fit) => setCreativeFits((f) => ({ ...f, [id]: fit }))}
               />
             ) : (
               <SetsBoard
@@ -457,6 +463,8 @@ export function Editor({ host }: { host?: RailHost } = {}) {
             baseSlide={baseSlide}
             productPage={productPage}
             creative={creative}
+            baseCreatives={app && lang ? setView(app, setRef).creatives : null}
+            creativeFits={creativeFits}
             tab={tab}
             onTab={setTab}
             actions={actions}

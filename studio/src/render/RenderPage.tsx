@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { App, DeviceId } from '../shared/types';
 import { SlideView } from './SlideView';
 import { CreativeView } from './CreativeView';
-import { CREATIVES } from '../shared/creatives';
+import { creativeSize } from '../shared/creatives';
 import type { CreativeId } from '../shared/types';
 import { canvasSize } from '../shared/devices';
 import { slideTheme } from '../shared/presets';
@@ -85,13 +85,12 @@ export function RenderPage() {
   if (error) return <pre>{error}</pre>;
   if (!app) return null;
   if (creative) {
-    const spec = CREATIVES[creative];
-    const [W, H] = spec.sizes[sizeKey ?? spec.defaultSize] ?? spec.sizes[spec.defaultSize];
+    const { key, size: [W, H] } = creativeSize(app, creative, sizeKey);
     return (
       <div data-render-creative={creative} style={{ width: 'fit-content' }}>
         <div style={{ width: Math.round(W * scale), height: Math.round(H * scale), overflow: 'hidden' }}>
           <div style={{ width: W, height: H, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: '0 0' }}>
-            <CreativeView app={app} id={creative} sizeKey={sizeKey} />
+            <CreativeView app={app} id={creative} sizeKey={key} />
           </div>
         </div>
       </div>

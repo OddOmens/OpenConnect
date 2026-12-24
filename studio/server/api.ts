@@ -8,10 +8,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AssetSource, DeviceId } from '../src/shared/types.ts';
-import { DEVICE_IDS } from '../src/shared/types.ts';
+import { CREATIVE_IDS, DEVICE_IDS } from '../src/shared/types.ts';
 import { PRESETS } from '../src/shared/presets.ts';
 import { DEVICES } from '../src/shared/devices.ts';
-import { checkDevice, checkSlide, checkTranslation } from '../src/shared/guidelines.ts';
+import { checkDevice, checkSlide, checkTranslation, creativeChecklist } from '../src/shared/guidelines.ts';
+import { setupCreatives } from '../src/shared/creatives.ts';
 import { buildAppData } from '../src/shared/summary.ts';
 import { localize, localizeAppPatch, localizeSlidePatch, translationLanguage, translationReport } from '../src/shared/locales.ts';
 import * as store from './store.ts';
@@ -138,7 +139,7 @@ route('GET', '/', () =>
       'GET /api/apps/:app': 'Raw app document (theme, slides, assets)',
       'GET /api/lookup?path=': 'App linked to a source folder',
       'POST /api/apps': 'Create {name, preset, subtitle, devices, profile}',
-      'PATCH /api/apps/:app': 'Deep-merge update {name, profile, theme, devices, sizes, exportSizes, preset}. theme holds every visual setting and applies to all slides',
+      'PATCH /api/apps/:app': 'Deep-merge update {name, profile, theme, devices, sizes, exportSizes, preset, creatives}. theme holds every visual setting and applies to all slides; creatives.header / creatives.search hold the product page assets (see GET /api/apps/:app/data)',
       'POST /api/apps/:app/apply': 'Bulk spec update',
       'POST /api/apps/:app/icon': 'multipart file',
       'POST /api/apps/:app/screenshots': 'multipart files[] + device?, headlines? (JSON array), screens? (JSON array), source? (JSON)',
@@ -149,6 +150,7 @@ route('GET', '/', () =>
       'PUT /api/apps/:app/order': '{order: [slideId]}',
       'GET /api/apps/:app/check': 'App Store guideline issues',
       'GET /api/apps/:app/slides/:slide/render/:device.png?scale=': 'PNG of one slide',
+      'POST /api/apps/:app/creatives/setup': 'Fill the product page header and search results asset from the slides, app subtitle and Style, pick layouts and turn both on; words already written stay. Returns them and a checklist per asset',
       'GET /api/apps/:app/creatives/:creative/render.png?scale=': 'PNG of the product page header or search results asset (:creative = header | search)',
       'POST /api/apps/:app/preview': 'Render previews to disk {device?, slides?, scale?}; each file is also served at its url',
       'POST /api/apps/:app/export': 'Export PNGs + zip into the data folder {devices?, sizes?, creatives?, languages?}; enabled creative assets are included unless creatives is given; every language unless languages (or ?lang=a,b) is given; zipUrl downloads the zip',
@@ -220,6 +222,14 @@ route('GET', '/apps/:app', (c) => json(viewOf(c)));
 route('PATCH', '/apps/:app', async (c) => {
   const lang = langOf(c);
   return json(localize(store.updateApp(c.params.app, localizeAppPatch(await body(c), lang), origin(c), setOf(c)), lang));
+});
+/** Fill both product page assets from the slides, app subtitle and Style, and turn them on (base language). */
+route('POST', '/apps/:app/creatives/setup', (c) => {
+  const app = store.updateApp(c.params.app, { creatives: setupCreatives(store.getView(c.params.app, setOf(c))) } as never, origin(c), setOf(c));
+  return json({
+    creatives: app.creatives,
+    checklist: Object.fromEntries(CREATIVE_IDS.map((id) => [id, creativeChecklist(app, id)])),
+  });
 });
 route('DELETE', '/apps/:app', (c) => {
   store.deleteApp(c.params.app, origin(c));

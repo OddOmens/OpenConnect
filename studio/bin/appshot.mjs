@@ -113,11 +113,22 @@ Languages (slides are written in the base language; translations share the desig
                                        ("-" reads stdin). One slide: appshot slide <app> 2 --lang de-DE --headline "…"
 
 Product page (iOS 27+: one header and one search results asset per app)
-  creative <app> header|search [--headline s] [--subtitle s] [--text left|center|none] [--lockup on|off]
-                 [--shots 1,2,3|1:ipad,2|auto] [--shot-scale 1.2] [--include on|off]
-                                       Header 3840×1646 (safe area 1646×661), search 3840×2560 (safe 2168×1030).
-                                       Uses the app's colors, type and frame. --shots picks slides by position
-                                       (iPhone unless :device); auto uses the first slides. --include adds it to export
+  creative <app> setup                 Fill both assets from the slides, app subtitle and Style, pick layouts, turn
+                                       both on, and print a checklist of what's missing. Words already written stay
+  creative <app> header|search [--headline s] [--subtitle s] [--text left|center|right|none] [--lockup on|off]
+                 [--layout fan|hero|row|rise] [--shots 1,2,3|1:ipad,2|auto] [--shot-scale 1.2] [--include on|off]
+                 [--headline-size 1.2] [--text-width 0.5|auto] [--text-y -0.1] [--lockup-size 0.8]
+                 [--text-color c] [--subtitle-color c] [--accent-color c]   ("" or style = from Style)
+                 [--spacing 1.3] [--tilt -12] [--shot-x 0.1] [--shot-y -0.1] [--frame style|device|outline]
+                 [--size 3840|1920] [--match] [--linked on|off]
+                                       Header 3840×1646 (safe area 1646×661), search 3840×2560 or 1920×1280
+                                       (safe 2168×1030 at 3840). Uses the app's colors, type and frame unless set.
+                                       --layout: fan, one big device (hero), a straight row, or rising from the
+                                       bottom edge. Sizes are multipliers (1 = normal); --text-y/--shot-x/--shot-y
+                                       move by a share of the safe area; --tilt in degrees. --shots picks slides by
+                                       position (iPhone unless :device); auto uses the first slides. --include adds it
+                                       to export. --match copies this asset's look to the other; --linked keeps them
+                                       matched. --size is the search results export size
 
 Marketing (OpenConnect; the token needs the Marketing scope. [app] is OpenConnect's app id, name or bundle id, or all)
   marketing apps                       Apps and every card option (templates, formats, styles, stat tiles)
@@ -997,19 +1008,65 @@ const commands = {
 
   async creative() {
     const [ref, id] = pos;
-    if (!ref || !['header', 'search'].includes(id)) die('usage: appshot creative <app> header|search [flags]');
+    if (ref && id === 'setup') {
+      const app = await getApp(ref);
+      const r = await http('POST', `/api/apps/${app.id}/creatives/setup`);
+      const name = (c) => (c === 'header' ? 'Product page header' : 'Search results');
+      const lines = ['header', 'search'].flatMap((c) => [
+        `${name(c)}: "${r.creatives[c].headline.replace(/\n/g, ' / ')}" · ${r.creatives[c].textPosition} text, ${r.creatives[c].arrangement} · in export`,
+        ...(r.checklist[c].length ? r.checklist[c].map((i) => `  ${i.level === 'error' ? '✗' : '!'} ${i.message}`) : ['  ✓ Nothing missing']),
+      ]);
+      return out(r, `${lines.join('\n')}\nCheck them: appshot preview ${ref} --creative header (and search)`);
+    }
+    if (!ref || !['header', 'search'].includes(id)) die('usage: appshot creative <app> header|search [flags]   or   appshot creative <app> setup');
     const app = await getApp(ref);
     const on = (v) => ['on', 'true', true, 'yes'].includes(v);
+    const num = (flag) => {
+      const n = Number(flags[flag]);
+      if (flags[flag] === true || !Number.isFinite(n)) die(`--${flag} takes a number`);
+      return n;
+    };
+    const color = (flag) => (flags[flag] === true || ['style', 'auto', 'none'].includes(String(flags[flag])) ? '' : String(flags[flag]));
     const p = {};
     if (flags.headline !== undefined) p.headline = flags.headline === true ? '' : String(flags.headline).replace(/\\n/g, '\n');
     if (flags.subtitle !== undefined) p.subtitle = flags.subtitle === true ? '' : String(flags.subtitle);
     if (flags.text !== undefined) {
-      if (!['left', 'center', 'none'].includes(flags.text)) die('--text is left, center or none');
+      if (!['left', 'center', 'right', 'none'].includes(flags.text)) die('--text is left, center, right or none');
       p.textPosition = flags.text;
+    }
+    if (flags.layout !== undefined) {
+      if (!['fan', 'hero', 'row', 'rise'].includes(flags.layout)) die('--layout is fan, hero, row or rise');
+      p.arrangement = flags.layout;
+    }
+    if (flags.frame !== undefined) {
+      if (!['style', 'device', 'outline'].includes(flags.frame)) die('--frame is style, device or outline');
+      p.frame = flags.frame;
     }
     if (flags.lockup !== undefined) p.lockup = on(flags.lockup);
     if (flags.include !== undefined) p.enabled = on(flags.include);
-    if (flags['shot-scale'] !== undefined) p.shotScale = Number(flags['shot-scale']);
+    for (const [flag, key] of [
+      ['shot-scale', 'shotScale'],
+      ['headline-size', 'headlineScale'],
+      ['text-y', 'textOffsetY'],
+      ['lockup-size', 'lockupScale'],
+      ['spacing', 'shotSpacing'],
+      ['tilt', 'tilt'],
+      ['shot-x', 'shotOffsetX'],
+      ['shot-y', 'shotOffsetY'],
+    ]) {
+      if (flags[flag] !== undefined) p[key] = num(flag);
+    }
+    if (flags['text-width'] !== undefined) p.textWidth = String(flags['text-width']) === 'auto' ? null : num('text-width');
+    const colors = {};
+    for (const [flag, key] of [['text-color', 'text'], ['subtitle-color', 'subtitle'], ['accent-color', 'accent']]) {
+      if (flags[flag] !== undefined) colors[key] = color(flag);
+    }
+    if (Object.keys(colors).length) p.colors = colors;
+    if (flags.size !== undefined) {
+      const sizes = { '3840': '3:2 3840 × 2560', '1920': '3:2 1920 × 1280' };
+      if (id !== 'search' || !sizes[String(flags.size)]) die('--size is 3840 or 1920, for search only');
+      p.size = sizes[String(flags.size)];
+    }
     if (flags.shots !== undefined) {
       p.shots =
         String(flags.shots) === 'auto'
@@ -1025,9 +1082,22 @@ const commands = {
                 return { slideId: s.id, device };
               });
     }
-    const next = await http('PATCH', `/api/apps/${app.id}`, { creatives: { [id]: p } });
+    const other = id === 'header' ? 'search' : 'header';
+    const lookKeys = ['lockup', 'textPosition', 'arrangement', 'headlineScale', 'textWidth', 'textOffsetY', 'lockupScale', 'colors', 'shotSpacing', 'tilt', 'shotOffsetX', 'shotOffsetY', 'frame', 'background'];
+    const lookOf = (c) => Object.fromEntries(lookKeys.filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
+    if (flags.linked !== undefined) p.linked = on(flags.linked);
+    // Look changes follow to the other asset while the two are linked (as in the editor).
+    const linked = p.linked ?? app.creatives[id].linked;
+    const patch = { [id]: p };
+    if (linked && Object.keys(lookOf(p)).length) patch[other] = lookOf(p);
+    if (flags.linked !== undefined) patch[other] = { ...(patch[other] ?? {}), linked: on(flags.linked) };
+    let next = await http('PATCH', `/api/apps/${app.id}`, { creatives: patch });
+    if (flags.match || (p.linked && !app.creatives[id].linked)) next = await http('PATCH', `/api/apps/${app.id}`, { creatives: { [other]: lookOf(next.creatives[id]) } });
     const c = next.creatives[id];
-    out(c, `${id === 'header' ? 'Product page header' : 'Search results'}: "${c.headline.replace(/\n/g, ' / ')}" · ${c.enabled ? 'in export' : 'not exported (--include on)'}\nCheck it: appshot preview ${ref} --creative ${id}`);
+    out(
+      c,
+      `${id === 'header' ? 'Product page header' : 'Search results'}: "${c.headline.replace(/\n/g, ' / ')}" · ${c.textPosition} text, ${c.arrangement} · ${c.enabled ? 'in export' : 'not exported (--include on)'}${flags.match ? ` · look copied to ${other}` : ''}\nCheck it: appshot preview ${ref} --creative ${id}`,
+    );
   },
 
   async marketing() {

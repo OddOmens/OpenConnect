@@ -246,21 +246,36 @@ appshot update . --set exportSizes.iphone='["Large 1320 × 2868","Medium 1206 ×
 ## Product page header and search results (iOS 27+)
 
 One header and one search results asset per app. They use the app's Style and screenshots from the slides.
+Start with `setup`: it fills both from the slides, app subtitle and Style, picks layouts, turns both on and
+prints a checklist of what's missing. Then adjust.
 
 ```bash
+appshot creative . setup                                         # both assets + checklist (words already written stay)
 appshot creative . header --headline "Speak. *It writes.*" --subtitle "Private dictation" --text center --include on
 appshot creative . search --headline "Voice notes that\n*organize themselves*" --text left --shots 1,3,2 --include on
 appshot creative . search --shots 2:ipad,4 --shot-scale 1.2      # slide positions, iPhone unless :device
+appshot creative . header --layout rise --text center            # screenshots rising from the bottom, text above
+appshot creative . search --layout row --tilt -12 --spacing 1.2  # tilted row
+appshot creative . search --layout hero --text right --frame device --headline-size 1.2 --accent-color "#fde047"
+appshot creative . header --match                                # give search results the header's look
+appshot creative . search --size 1920                            # export 1920×1280 instead of 3840×2560
+appshot creative . header --lang de-DE --headline "Sprich. *Es schreibt.*"
 appshot preview . --creative header                              # look at it before exporting
 ```
 
-- Header: 3840×1646, safe area 1646×661. Search: 3840×2560, safe area 2168×1030. Text and screenshots are
-  kept inside the safe area automatically; screenshots shrink to fit.
+- Header: 3840×1646, safe area 1646×661. Search: 3840×2560 or 1920×1280, safe area 2168×1030 (at 3840).
+  Text and screenshots are laid out inside the safe area; screenshots shrink to fit (rising ones run off
+  the bottom edge on purpose). The checklist from `setup` (and `issues` in `appshot data .`) flags text that
+  is too long, missing screenshots, icon or translations.
+- Layouts: `--text left|center|right|none` × `--layout fan|hero|row|rise`, plus `--tilt` degrees. Fine
+  settings: `--headline-size`, `--text-width` (share of the safe area, or auto), `--text-y`, `--lockup-size`,
+  `--text-color/--subtitle-color/--accent-color` ("style" = from Style), `--spacing`, `--shot-x`, `--shot-y`,
+  `--frame style|device|outline`. `--linked on` keeps both assets' looks matched.
 - Apple: one short phrase, one clear focal point. The header sets the tone for a first-time visitor; the
   search asset must make what the app does obvious, so show the real interface (`--text left` with 2–3
   screenshots works well). Same text rules as screenshots (no prices, URLs, other platforms).
 - `--include on` adds it to `appshot export` (files land in `product-page/`). `appshot data .` shows both
-  under `creatives`.
+  under `creatives`. MCP: `setup_creatives`, `update_creative` (same settings), `preview_creative`.
 
 ## Bulk: apply a spec
 

@@ -11,9 +11,10 @@ import { assetUrl } from '../render/SlideView';
 import type { EditorActions } from '../Editor';
 import { ColorField, Field, FilePick, Group, Segmented, Slider, TextInput } from './controls';
 import { CalloutPicker } from './CalloutPicker';
-import { CreativePanel } from './CreativePanel';
+import { CreativePanel, SetupButton } from './CreativePanel';
 import { StickerPanel } from './StickerPanel';
-import type { CreativeId } from '../shared/types';
+import type { Creative, CreativeId } from '../shared/types';
+import type { CreativeFitIssues } from '../shared/guidelines';
 
 /** Common device finishes for the drawn hardware. */
 const DEVICE_COLORS: { label: string; value: string }[] = [
@@ -39,11 +40,17 @@ export function Inspector({
   baseSlide,
   productPage,
   creative,
+  baseCreatives,
+  creativeFits,
   tab,
   onTab,
   actions,
   onClose,
 }: {
+  /** while translating: the product page assets as written in the base language */
+  baseCreatives?: Record<CreativeId, Creative> | null;
+  /** what the board measured on each drawn asset */
+  creativeFits?: Partial<Record<CreativeId, CreativeFitIssues>>;
   onClose: () => void;
   app: App;
   device: DeviceId;
@@ -79,11 +86,13 @@ export function Inspector({
         {tab === 'slide' &&
           productPage &&
           (creative ? (
-            <CreativePanel app={app} id={creative} actions={actions} />
+            <CreativePanel app={app} id={creative} base={baseCreatives?.[creative] ?? null} fit={creativeFits?.[creative]} actions={actions} />
           ) : (
-            <p className="empty-note">
-              Select the header or the search results asset to edit it. Colors, type and the screenshot frame come from Style.
-            </p>
+            <div className="empty-note">
+              <p>Select the header or the search results asset to edit it. Colors, type and the screenshot frame come from Style.</p>
+              <p>Set up fills both from your slides, app subtitle and Style, and adds them to the export.</p>
+              <SetupButton app={app} actions={actions} />
+            </div>
           ))}
         {tab === 'slide' &&
           !productPage &&

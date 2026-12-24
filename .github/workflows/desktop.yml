@@ -104,19 +104,20 @@ jobs:
       - name: Sign the bundled programs (when set up)
         if: env.HAS_APPLE_CERT == 'yes'
         # Notarization needs every program and library inside the app signed with the Developer ID
-        # and the hardened runtime. Node and the headless Chromium also need JIT (node.entitlements).
+        # and the hardened runtime, whatever its name or extension (npm packages ship binaries as
+        # .node, .dylib, .bare and more), so every Mach-O file is found by its contents. Node and
+        # the headless Chromium also need JIT (node.entitlements).
         run: |
-          find desktop/bundle -type f \( -perm -u+x -o -name '*.node' -o -name '*.dylib' -o -name '*.so' \) -print0 |
-            while IFS= read -r -d '' f; do
-              if file "$f" | grep -q 'Mach-O'; then
-                case "$(basename "$f")" in
-                  node|chrome-headless-shell)
-                    codesign --force --timestamp --options runtime --entitlements desktop/src-tauri/node.entitlements --sign "$SIGNING_IDENTITY" "$f" ;;
-                  *)
-                    codesign --force --timestamp --options runtime --sign "$SIGNING_IDENTITY" "$f" ;;
-                esac
-              fi
-            done
+          find desktop/bundle -type f -print0 | xargs -0 file --no-pad -F '|' | grep 'Mach-O' | cut -d'|' -f1 > "$RUNNER_TEMP/macho.txt"
+          echo "Signing $(wc -l < "$RUNNER_TEMP/macho.txt") Mach-O files"
+          while IFS= read -r f; do
+            case "$(basename "$f")" in
+              node|chrome-headless-shell)
+                codesign --force --timestamp --options runtime --entitlements desktop/src-tauri/node.entitlements --sign "$SIGNING_IDENTITY" "$f" ;;
+              *)
+                codesign --force --timestamp --options runtime --sign "$SIGNING_IDENTITY" "$f" ;;
+            esac
+          done < "$RUNNER_TEMP/macho.txt"
 
       - name: Build the DMG
         working-directory: desktop

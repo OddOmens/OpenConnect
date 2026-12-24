@@ -147,6 +147,34 @@ async function bundleFfmpeg() {
     + 'licensed under the GNU General Public License version 3. Source: https://github.com/jellyfin/jellyfin-ffmpeg\n');
 }
 
+/**
+ * Native binaries this Mac never loads: prebuilds for other systems (Intel, Linux, Windows, iOS)
+ * and Bare-runtime modules (*.bare, which Node doesn't load). Apple's notarization rejects every
+ * unsigned binary in the app, used or not, so they go rather than being signed.
+ */
+function pruneForeignBinaries() {
+  let removed = 0;
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        // Keeps darwin-arm64 and universal ones like darwin-x64+arm64.
+        if (path.basename(dir) === 'prebuilds' && !(e.name.startsWith('darwin') && e.name.includes('arm64'))) {
+          fs.rmSync(full, { recursive: true, force: true });
+          removed++;
+          continue;
+        }
+        walk(full);
+      } else if (e.name.endsWith('.bare')) {
+        fs.rmSync(full, { force: true });
+        removed++;
+      }
+    }
+  };
+  for (const part of ['dashboard', 'studio']) walk(path.join(out, part, 'node_modules'));
+  log(`removed ${removed} binaries for other systems or runtimes`);
+}
+
 /** Proves the bundle runs here, and that nothing personal went in. */
 function check() {
   const node = path.join(out, 'node', 'node');
@@ -176,6 +204,7 @@ await bundleNode();
 bundleDashboard();
 bundleStudio();
 await bundleFfmpeg();
+pruneForeignBinaries();
 copy(path.join(repo, 'LICENSE'), path.join(out, 'licenses', 'OpenConnect.txt'));
 check();
 fs.writeFileSync(path.join(out, 'bundle.json'), JSON.stringify({

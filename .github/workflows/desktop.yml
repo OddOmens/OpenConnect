@@ -108,7 +108,8 @@ jobs:
         # .node, .dylib, .bare and more), so every Mach-O file is found by its contents. Node and
         # the headless Chromium also need JIT (node.entitlements).
         run: |
-          find desktop/bundle -type f -print0 | xargs -0 file --no-pad -F '|' | grep 'Mach-O' | cut -d'|' -f1 > "$RUNNER_TEMP/macho.txt"
+          # A universal binary gets one extra "(for architecture …)" line per architecture: skipped.
+          find desktop/bundle -type f -print0 | xargs -0 file --no-pad -F '|' | grep 'Mach-O' | grep -v ' (for architecture ' | cut -d'|' -f1 | sort -u > "$RUNNER_TEMP/macho.txt"
           echo "Signing $(wc -l < "$RUNNER_TEMP/macho.txt") Mach-O files"
           while IFS= read -r f; do
             case "$(basename "$f")" in

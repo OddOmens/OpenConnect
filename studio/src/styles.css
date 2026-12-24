@@ -743,8 +743,207 @@ textarea {
   gap: 1rem;
   padding: 1rem 2rem 0;
 }
+.creatives-bar {
+  flex-wrap: wrap;
+}
+.creatives-bar .btn.on {
+  background: var(--accent);
+}
 .strip.creatives {
   flex-direction: column;
+}
+/* Product page checklist and device previews */
+.creative-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 2rem 0;
+  padding: 0.875rem 1rem;
+  max-width: calc(100% - 4rem);
+  box-sizing: border-box;
+  background: var(--card);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius);
+}
+.checklist-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.checklist-title {
+  all: unset;
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.checklist-title:hover {
+  text-decoration: underline;
+}
+.issues li.ok {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+.previews {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 0.875rem;
+  cursor: default;
+}
+.previews-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+.crop {
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.mock-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  overflow: hidden;
+  background: var(--card);
+  border: 0.1875rem solid var(--foreground);
+  border-radius: 0.5rem;
+  box-sizing: content-box;
+}
+.mock-screen.iphone {
+  border-radius: 1rem;
+}
+.mock-screen .mock-row {
+  padding: 0 0.5rem;
+}
+.mock-line {
+  display: block;
+  height: 0.375rem;
+  margin-left: 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--muted);
+}
+.mock-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.625rem;
+  background: var(--card);
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.875rem;
+}
+.mock-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mock-icon {
+  flex-shrink: 0;
+  border-radius: 22.5%;
+  object-fit: cover;
+  border: 0.0625rem solid var(--border);
+}
+.mock-icon.blank {
+  display: grid;
+  place-items: center;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-weight: 700;
+}
+.mock-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+}
+.mock-name span {
+  color: var(--muted-foreground);
+  overflow-wrap: break-word;
+}
+.mock-get {
+  flex-shrink: 0;
+  padding: 0.1875rem 0.75rem;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--select);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+/* Product page panel */
+.setup-callout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 0.0625rem dashed var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+}
+.setup-callout p {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.empty-note p {
+  margin: 0 0 0.625rem;
+}
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.375rem;
+}
+.layout-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.125rem;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.625rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.layout-pick:hover {
+  background: var(--accent);
+}
+.layout-pick.on {
+  border-color: var(--select);
+  background: var(--select-soft);
+}
+.layout-sketch .sk-frame {
+  fill: none;
+  stroke: var(--border);
+}
+.layout-sketch .sk-shot {
+  fill: var(--muted-foreground);
+  opacity: 0.55;
+}
+.layout-sketch .sk-text {
+  fill: var(--foreground);
+}
+.creative-locale {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 0.0625rem dashed var(--border);
+}
+.creative-locale:last-of-type {
+  border-bottom: 0;
 }
 .card figcaption strong {
   font-size: 0.8125rem;

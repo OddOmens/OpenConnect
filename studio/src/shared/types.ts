@@ -316,6 +316,18 @@ export interface CreativeShot {
   device: DeviceId;
 }
 
+/** Where a creative's words sit: beside the screenshots (left or right), between them, or no text. */
+export type CreativeTextPosition = 'left' | 'center' | 'right' | 'none';
+export const CREATIVE_TEXT_POSITIONS: CreativeTextPosition[] = ['left', 'center', 'right', 'none'];
+/**
+ * How a creative's screenshots are laid out: a fan (front one largest), one big hero device, a straight
+ * row, or a row rising from the bottom edge (cut off by the canvas; their tops stay in the safe area).
+ */
+export type CreativeArrangement = 'fan' | 'hero' | 'row' | 'rise';
+export const CREATIVE_ARRANGEMENTS: CreativeArrangement[] = ['fan', 'hero', 'row', 'rise'];
+/** Screenshot frame on a creative: the one from Style, drawn device hardware, or the plain outline. */
+export type CreativeFrame = 'style' | 'device' | 'outline';
+
 export interface Creative {
   /** export it with the screenshots */
   enabled: boolean;
@@ -323,12 +335,38 @@ export interface Creative {
   subtitle: string;
   /** app icon and name above the headline */
   lockup: boolean;
-  /** text on the left with screenshots right, text centered between screenshots, or screenshots only */
-  textPosition: 'left' | 'center' | 'none';
+  /** text beside the screenshots (left or right), centered between them, or screenshots only */
+  textPosition: CreativeTextPosition;
+  /** how the screenshots are laid out */
+  arrangement: CreativeArrangement;
   /** 0–4 screenshots; empty picks the first slides' iPhone screenshots */
   shots: CreativeShot[];
   /** screenshot height as a multiple of the safe area height */
   shotScale: number;
+  /** headline (and subtitle) size as a multiple of the Style's */
+  headlineScale: number;
+  /** text column width as a fraction of the safe area width; null is automatic for the layout */
+  textWidth: number | null;
+  /** text moved down (+) or up (-), as a fraction of the safe area height */
+  textOffsetY: number;
+  /** app icon and name size, 1 = normal */
+  lockupScale: number;
+  /** text colors; an empty string uses the Style's palette */
+  colors: { text: string; subtitle: string; accent: string };
+  /** room between screenshots, 1 = normal */
+  shotSpacing: number;
+  /** degrees every screenshot is turned; negative leans left */
+  tilt: number;
+  /** screenshots moved right (+) or left (-), as a fraction of the safe area width */
+  shotOffsetX: number;
+  /** screenshots moved down (+) or up (-), as a fraction of the safe area height */
+  shotOffsetY: number;
+  /** screenshot frame: from Style, or this asset's own */
+  frame: CreativeFrame;
+  /** export size, a key of the asset's sizes in creatives.ts (search results: 3840 × 2560 or 1920 × 1280) */
+  size: string;
+  /** look changes (layout, text and screenshot settings, background) also go to the other asset */
+  linked: boolean;
   /** own background; null uses the app's colors */
   background: Background | null;
   /** text per translation language (see locales.ts); missing keys use the text above */

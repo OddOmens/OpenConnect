@@ -647,11 +647,33 @@ server.registerTool(
 );
 
 server.registerTool(
+  'setup_creatives',
+  {
+    title: 'Set up product page assets',
+    description:
+      "Fill the product page header and search results asset in one step from what the app already has: headline from the first slide's headline or the app subtitle/name (words already written stay), screenshots from the slides (iPhone first), colors from Style, a layout suited to each asset, and both turned on for export. Returns a checklist of what's missing or weak per asset. Then fine-tune with update_creative and look with preview_creative.",
+    inputSchema: { app: appArg, set: setArg },
+  },
+  wrap(async (a) => {
+    const id = await appId(a.app);
+    const r = await http('POST', inSet(`/api/apps/${id}/creatives/setup`, a));
+    const lines = ['header', 'search'].flatMap((c) => [
+      `${c}: "${r.creatives[c].headline.replace(/\n/g, ' / ')}" (${r.creatives[c].textPosition} text, ${r.creatives[c].arrangement}), in export`,
+      ...(r.checklist[c].length ? r.checklist[c].map((i) => `  ${i.level}: ${i.message}`) : ['  nothing missing']),
+    ]);
+    return text(lines.join('\n'));
+  }),
+);
+
+const LOOK_KEYS = ['lockup', 'textPosition', 'arrangement', 'headlineScale', 'textWidth', 'textOffsetY', 'lockupScale', 'colors', 'shotSpacing', 'tilt', 'shotOffsetX', 'shotOffsetY', 'frame', 'background'];
+const lookOf = (c) => Object.fromEntries(LOOK_KEYS.filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
+
+server.registerTool(
   'update_creative',
   {
     title: 'Update product page asset',
     description:
-      "Edit the app's product page header (3840×1646, safe area 1646×661) or search results asset (3840×2560, safe area 2168×1030), shown on iOS 27+. They use the app's colors, type and frame. One short phrase; for search, make what the app does obvious. Check with preview_creative.",
+      "Edit the app's product page header (3840×1646, safe area 1646×661) or search results asset (3840×2560 or 1920×1280, safe area 2168×1030 at 3840), shown on iOS 27+. They use the app's colors, type and frame unless set here. One short phrase; for search, make what the app does obvious. Check with preview_creative. While the two assets are linked, layout/look changes go to both.",
     inputSchema: {
       app: appArg,
       set: setArg, lang: langArg,
@@ -660,13 +682,30 @@ server.registerTool(
       headline: z.string().optional().describe('*highlight* and \\n like slides'),
       subtitle: z.string().optional(),
       lockup: z.boolean().optional().describe('App icon and name above the headline'),
-      text_position: z.enum(['left', 'center', 'none']).optional(),
+      text_position: z.enum(['left', 'center', 'right', 'none']).optional(),
+      layout: z.enum(['fan', 'hero', 'row', 'rise']).optional().describe('Screenshots: fan, one big device (hero), a straight row, or rising from the bottom edge (with center text, the text sits above them)'),
       screenshots: z
         .array(z.object({ slide: z.union([z.string(), z.number()]), device: deviceEnum.optional() }))
         .max(4)
         .optional()
         .describe('Slides (position or id) whose screenshots to show, iPhone unless device given; [] = first slides automatically'),
       shot_scale: z.number().optional().describe('Screenshot height vs the safe area height, e.g. 1.1'),
+      headline_size: z.number().optional().describe('Headline size multiplier, 1 = from Style'),
+      text_width: z.number().nullable().optional().describe('Text column width as a share of the safe area width (0.2–0.9); null = automatic'),
+      text_offset_y: z.number().optional().describe('Move the text down (+) or up (-), share of the safe area height'),
+      lockup_size: z.number().optional().describe('Icon and name size multiplier'),
+      colors: z
+        .object({ text: z.string().optional(), subtitle: z.string().optional(), accent: z.string().optional() })
+        .optional()
+        .describe('Text colors (CSS); empty string = from Style. accent colors the *highlighted* words'),
+      spacing: z.number().optional().describe('Room between screenshots, 1 = normal'),
+      tilt: z.number().optional().describe('Degrees every screenshot is turned; negative leans left'),
+      shot_offset_x: z.number().optional().describe('Move the screenshots right (+) or left (-), share of the safe area width'),
+      shot_offset_y: z.number().optional().describe('Move the screenshots down (+) or up (-), share of the safe area height'),
+      frame: z.enum(['style', 'device', 'outline']).optional().describe('Screenshot frame: from Style, drawn device, or plain outline'),
+      size: z.enum(['3840', '1920']).optional().describe('Search results export size: 3840×2560 or 1920×1280'),
+      match_other: z.boolean().optional().describe('Copy this asset’s look (layout, text and screenshot settings, colors, background) to the other asset'),
+      linked: z.boolean().optional().describe('Keep the two assets’ looks matched from now on'),
     },
   },
   wrap(async (a) => {
@@ -674,8 +713,30 @@ server.registerTool(
     const app = await http('GET', inSet(`/api/apps/${id}`, a));
     const p = {};
     if (a.include_in_export !== undefined) p.enabled = a.include_in_export;
-    for (const [k, key] of [['headline', 'headline'], ['subtitle', 'subtitle'], ['lockup', 'lockup'], ['text_position', 'textPosition'], ['shot_scale', 'shotScale']]) {
+    for (const [k, key] of [
+      ['headline', 'headline'],
+      ['subtitle', 'subtitle'],
+      ['lockup', 'lockup'],
+      ['text_position', 'textPosition'],
+      ['layout', 'arrangement'],
+      ['shot_scale', 'shotScale'],
+      ['headline_size', 'headlineScale'],
+      ['text_width', 'textWidth'],
+      ['text_offset_y', 'textOffsetY'],
+      ['lockup_size', 'lockupScale'],
+      ['colors', 'colors'],
+      ['spacing', 'shotSpacing'],
+      ['tilt', 'tilt'],
+      ['shot_offset_x', 'shotOffsetX'],
+      ['shot_offset_y', 'shotOffsetY'],
+      ['frame', 'frame'],
+      ['linked', 'linked'],
+    ]) {
       if (a[k] !== undefined) p[key] = a[k];
+    }
+    if (a.size) {
+      if (a.creative !== 'search') throw new Error('Only the search results asset has a choice of sizes.');
+      p.size = a.size === '1920' ? '3:2 1920 × 1280' : '3:2 3840 × 2560';
     }
     if (a.screenshots) {
       p.shots = a.screenshots.map((s) => {
@@ -685,8 +746,16 @@ server.registerTool(
         return { slideId: slide.id, device };
       });
     }
-    await http('PATCH', inSet(`/api/apps/${id}`, a), { creatives: { [a.creative]: p } });
-    return text(`Updated the ${a.creative === 'header' ? 'product page header' : 'search results asset'}. Check it with preview_creative.`);
+    const other = a.creative === 'header' ? 'search' : 'header';
+    const patch = { [a.creative]: p };
+    // Look changes follow to the other asset while the two are linked (as in the editor).
+    if ((p.linked ?? app.creatives[a.creative].linked) && Object.keys(lookOf(p)).length) patch[other] = lookOf(p);
+    if (a.linked !== undefined) patch[other] = { ...(patch[other] ?? {}), linked: a.linked };
+    const next = await http('PATCH', inSet(`/api/apps/${id}`, a), { creatives: patch });
+    if (a.match_other || (a.linked && !app.creatives[a.creative].linked)) {
+      await http('PATCH', inSet(`/api/apps/${id}`, a), { creatives: { [other]: lookOf(next.creatives[a.creative]) } });
+    }
+    return text(`Updated the ${a.creative === 'header' ? 'product page header' : 'search results asset'}${a.match_other ? ' and copied its look to the other asset' : ''}. Check it with preview_creative.`);
   }),
 );
 

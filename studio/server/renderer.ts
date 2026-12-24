@@ -5,7 +5,7 @@ import { chromium, type Browser } from 'playwright';
 import { ZipArchive } from 'archiver';
 import type { App, CreativeId, DeviceId } from '../src/shared/types.ts';
 import { CREATIVE_IDS } from '../src/shared/types.ts';
-import { CREATIVES } from '../src/shared/creatives.ts';
+import { CREATIVES, creativeSize } from '../src/shared/creatives.ts';
 import { setName } from '../src/shared/sets.ts';
 import { localize, untranslated } from '../src/shared/locales.ts';
 import { canvasSize, DEVICES, exportSizes, slideInDevice } from '../src/shared/devices.ts';
@@ -135,7 +135,8 @@ export async function renderSlides(
 /** Render a product page header or search results asset to PNG at an App Store size. */
 export async function renderCreative(baseUrl: string, app: App, id: CreativeId, opts: { sizeKey?: string; scale?: number } = {}) {
   const spec = CREATIVES[id];
-  const sizeKey = opts.sizeKey && spec.sizes[opts.sizeKey] ? opts.sizeKey : spec.defaultSize;
+  // The asset's own export size unless the caller asks for another.
+  const sizeKey = creativeSize(app, id, opts.sizeKey).key;
   const scale = opts.scale ?? 1;
   const [w, h] = spec.sizes[sizeKey].map((v) => Math.round(v * scale));
   const browser = await getBrowser();

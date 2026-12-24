@@ -1,6 +1,7 @@
-import type { App, Creative, DeviceId, Slide } from './types';
+import type { App, Creative, CreativeId, DeviceId, Slide } from './types';
 import { slideInDevice } from './devices';
 import { languageName, untranslated } from './locales';
+import { creativeOf, creativeShots } from './creatives';
 
 // Checks drawn from Apple's App Store asset best practices and screenshot specifications:
 // https://developer.apple.com/app-store/asset-best-practices/
@@ -64,6 +65,41 @@ export function checkCreative(c: Creative): Issue[] {
   for (const r of RULES) if (r.test.test(text)) issues.push({ level: r.level, message: r.message });
   const words = plain(c.headline).split(/\s+/).filter(Boolean).length;
   if (words > 7) issues.push({ level: 'warn', message: `Headline is ${words} words. Apple asks for one short phrase on creative assets.` });
+  return issues;
+}
+
+/** What the editor measured on the drawn asset (see CreativeFit in CreativeView). */
+export interface CreativeFitIssues {
+  textOutside: boolean;
+  shotsOutside: boolean;
+  overlap: boolean;
+}
+
+/**
+ * Everything missing or weak on one asset: the text rules above, plus what it shows (headline, screenshots,
+ * icon, translations) and, given `fit` from the drawn asset, whether things sit inside the safe area.
+ * Not being in the export isn't an issue here; the checklist shows that on its own.
+ */
+export function creativeChecklist(app: App, id: CreativeId, fit?: CreativeFitIssues | null): Issue[] {
+  const c = creativeOf(app, id);
+  const issues = checkCreative(c);
+  const shows = c.textPosition !== 'none';
+  if (shows && !plain(c.headline).trim()) issues.push({ level: 'warn', message: 'No headline yet.' });
+  if (plain(c.headline).split('\n').length > 2) issues.push({ level: 'warn', message: 'More than two headline lines will crowd the safe area.' });
+  if (!creativeShots(app, c).length)
+    issues.push(
+      shows
+        ? { level: 'warn', message: 'No screenshots. Add screenshots to your slides, or pick some under Screenshots.' }
+        : { level: 'error', message: 'Nothing to show: no text and no screenshots.' },
+    );
+  if (shows && c.lockup && !app.iconAssetId) issues.push({ level: 'warn', message: 'No app icon yet, so only the name shows. Add the icon in the App tab.' });
+  if (fit?.textOutside) issues.push({ level: 'warn', message: 'Text runs outside the safe area, so some devices cut it off. Shorten it or make it smaller.' });
+  if (fit?.overlap) issues.push({ level: 'warn', message: 'Text and screenshots overlap. Narrow the text or move the screenshots.' });
+  if (fit?.shotsOutside) issues.push({ level: 'warn', message: 'Screenshots reach past the sides of the safe area and get cut off on iPhone.' });
+  if (shows && c.headline.trim() && !app.activeLang) {
+    const missing = app.languages.filter((l) => !c.locales[l]?.headline?.trim());
+    if (missing.length) issues.push({ level: 'warn', message: `No headline yet in ${missing.map(languageName).join(', ')}; the base text shows instead.` });
+  }
   return issues;
 }
 

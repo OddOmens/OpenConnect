@@ -1,9 +1,9 @@
-import type { App, AppProfile, AssetSource, CreativeId, DeviceId, Layout, Slide } from './types';
+import type { App, AppProfile, AssetSource, Creative, CreativeId, DeviceId, Layout, Slide } from './types';
 import { CREATIVE_IDS } from './types';
-import { CREATIVES, creativeShots } from './creatives';
+import { CREATIVES, creativeOf, creativeShots, creativeSize } from './creatives';
 import { PRIMARY_SET, setList, setName, type SetSummary } from './sets';
 import { DEVICES, canvasSize, exportSizes, slideInDevice } from './devices';
-import { checkCreative, checkDevice, checkSlide, checkTranslation, SEARCH_RESULT_SLOTS, type Issue } from './guidelines';
+import { creativeChecklist, checkDevice, checkSlide, checkTranslation, SEARCH_RESULT_SLOTS, type Issue } from './guidelines';
 import { languageName, translationProgress, untranslated, viewLanguage } from './locales';
 
 /**
@@ -63,12 +63,19 @@ export interface CreativeData {
   /** exported with the screenshots */
   enabled: boolean;
   size: { label: string; width: number; height: number };
+  /** export sizes this asset accepts (size.label is one) */
+  sizes: string[];
   /** Apple's art safe area at that size, centered */
   safeArea: { width: number; height: number };
   headline: string;
   subtitle: string;
   lockup: boolean;
-  textPosition: 'left' | 'center' | 'none';
+  textPosition: Creative['textPosition'];
+  arrangement: Creative['arrangement'];
+  /** fine settings: sizes, offsets, tilt, frame and text colors ('' = from Style) */
+  look: Pick<Creative, 'headlineScale' | 'textWidth' | 'textOffsetY' | 'lockupScale' | 'colors' | 'shotSpacing' | 'tilt' | 'shotOffsetX' | 'shotOffsetY' | 'frame'>;
+  /** look changes also go to the other asset */
+  linked: boolean;
   /** screenshots shown (picked, or the automatic first slides), by slide position and device */
   screenshots: { slide: number; device: DeviceId }[];
   automaticScreenshots: boolean;
@@ -241,25 +248,44 @@ export function buildAppData(app: App, baseUrl = ''): AppData {
     slides,
     creatives: Object.fromEntries(
       CREATIVE_IDS.map((id) => {
-        const c = app.creatives[id];
+        const c = creativeOf(app, id);
         const spec = CREATIVES[id];
-        const [w, h] = spec.sizes[spec.defaultSize];
+        const {
+          key,
+          size: [w, h],
+        } = creativeSize(app, id);
+        const k = w / 3840;
         return [
           id,
           {
             label: spec.label,
             enabled: c.enabled,
-            size: { label: spec.defaultSize, width: w, height: h },
-            safeArea: { width: spec.safe[0], height: spec.safe[1] },
+            size: { label: key, width: w, height: h },
+            sizes: Object.keys(spec.sizes),
+            safeArea: { width: Math.round(spec.safe[0] * k), height: Math.round(spec.safe[1] * k) },
             headline: c.headline,
             subtitle: c.subtitle,
             lockup: c.lockup,
             textPosition: c.textPosition,
+            arrangement: c.arrangement,
+            look: {
+              headlineScale: c.headlineScale,
+              textWidth: c.textWidth,
+              textOffsetY: c.textOffsetY,
+              lockupScale: c.lockupScale,
+              colors: c.colors,
+              shotSpacing: c.shotSpacing,
+              tilt: c.tilt,
+              shotOffsetX: c.shotOffsetX,
+              shotOffsetY: c.shotOffsetY,
+              frame: c.frame,
+            },
+            linked: c.linked,
             screenshots: creativeShots(app, c).map((s) => ({ slide: app.slides.findIndex((x) => x.id === s.slideId) + 1, device: s.device })),
             automaticScreenshots: !c.shots.length,
             shotScale: c.shotScale,
             ownBackground: !!c.background,
-            issues: checkCreative(c),
+            issues: creativeChecklist(app, id),
             renderUrl: `${baseUrl}/api/apps/${app.id}/creatives/${id}/render.png`,
           } satisfies CreativeData,
         ];

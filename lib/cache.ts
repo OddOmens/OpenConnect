@@ -1,5 +1,5 @@
 // In-memory cache for query results. Everything the dashboard shows comes from the local
-// database and only changes when a sync finishes, an app is hidden or shown, exchange
+// database and only changes when a sync finishes, an app is hidden, shown or removed, exchange
 // rates update, or a new day starts; the cache is dropped whenever any of those change.
 
 import { getDb } from './db';
@@ -15,7 +15,8 @@ export function dataVersion(): string {
     .prepare(`
       SELECT
         (SELECT COALESCE(MAX(finished_at), '') FROM job_runs) AS runs,
-        (SELECT COALESCE(group_concat(apple_id || ':' || hidden || ':' || COALESCE(icon_url, '')), '') FROM apps) AS apps,
+        (SELECT COALESCE(group_concat(apple_id || ':' || hidden || ':' || COALESCE(icon_url, '')), '') FROM apps)
+          || '/' || (SELECT COUNT(*) || COALESCE(MAX(removed_at), '') FROM removed_apps) AS apps,
         (SELECT COALESCE(MAX(updated_at), '') FROM fx_rates) AS fx`)
     .get() as { runs: string; apps: string; fx: string };
   // While a sync is writing, results go stale quickly: keep them for 5 seconds at most.

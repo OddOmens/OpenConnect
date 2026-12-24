@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Segmented, Toggle } from "@/components/dashboard/section"
 import type { App } from "@/components/dashboard/app-selector"
+import type { RemovedApp } from "@/lib/queries"
 import { Panel } from "./panel"
 import {
   APP_COLUMNS, BREAKDOWN_TABS, DEFAULT_PREFS, KPI_FORMULAS, REACH_ITEMS, HISTORY_SERIES, KPIS, MAP_ITEMS, SECTIONS, STORE_COLUMNS, SUBSCRIPTION_ITEMS, TERRITORY_COLUMNS,
@@ -23,6 +24,9 @@ interface Props {
   onPrefs: (p: Partial<UiPrefs>) => void
   apps: App[]
   onToggleApp: (id: string) => void
+  removed: RemovedApp[]
+  onRemoveApp: (id: string) => void
+  onRestoreApp: (id: string) => void
 }
 
 function moved<T>(list: T[], item: T, delta: number): T[] | null {
@@ -38,7 +42,7 @@ function moved<T>(list: T[], item: T, delta: number): T[] | null {
  * Everything about what the dashboard shows and where: apps, layout, sections, metrics,
  * columns and the parts inside each section. Changes save as you make them.
  */
-export function CustomizeSettings({ prefs, onPrefs, apps, onToggleApp }: Props) {
+export function CustomizeSettings({ prefs, onPrefs, apps, onToggleApp, removed, onRemoveApp, onRestoreApp }: Props) {
   const move = (id: SectionId, delta: number) => {
     const order = moved(prefs.sectionOrder, id, delta)
     if (order) onPrefs({ sectionOrder: order })
@@ -61,11 +65,11 @@ export function CustomizeSettings({ prefs, onPrefs, apps, onToggleApp }: Props) 
 
   return (
     <>
-      <Panel title="Apps" description="Hidden apps are left out of the app list and of All Apps totals.">
+      <Panel title="Apps" description="Hidden apps are left out of the app list and of All Apps totals. Remove an app you deleted in App Store Connect: all its data goes, and syncs leave it out from then on.">
         <div className="divide-y divide-border rounded-md border border-border">
           {apps.map((app) => (
-            <label key={app.apple_id} className="flex cursor-pointer items-center gap-3 px-3 py-2">
-              <Switch checked={!app.hidden} onCheckedChange={() => onToggleApp(app.apple_id)} />
+            <div key={app.apple_id} className="flex items-center gap-3 px-3 py-2">
+              <Switch checked={!app.hidden} onCheckedChange={() => onToggleApp(app.apple_id)} aria-label={`Show ${app.name}`} />
               {app.icon_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={app.icon_url} alt="" className="h-6 w-6 shrink-0 rounded-md" />
@@ -73,10 +77,39 @@ export function CustomizeSettings({ prefs, onPrefs, apps, onToggleApp }: Props) 
                 <div className="h-6 w-6 shrink-0 rounded-md bg-muted" />
               )}
               <span className={`min-w-0 flex-1 truncate text-sm ${app.hidden ? "text-muted-foreground" : ""}`}>{app.name}</span>
-            </label>
+              <ConfirmButton
+                variant="ghost" size="xs" destructive
+                question={`Remove ${app.name} and all its data?`} confirmLabel="Remove"
+                onConfirm={() => onRemoveApp(app.apple_id)}
+              >
+                Remove
+              </ConfirmButton>
+            </div>
           ))}
           {!apps.length && <div className="px-3 py-2 text-xs text-muted-foreground">Apps appear after the first sync.</div>}
         </div>
+        {removed.length > 0 && (
+          <div className="space-y-2">
+            <div>
+              <div className="text-sm font-medium">Removed apps</div>
+              <div className="text-xs text-muted-foreground">Syncs leave these out. Restore one and the next sync adds it again; its older sales come back with a full re-sync (Settings → Sync).</div>
+            </div>
+            <div className="divide-y divide-border rounded-md border border-border">
+              {removed.map((app) => (
+                <div key={app.apple_id} className="flex items-center gap-3 px-3 py-2">
+                  {app.icon_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={app.icon_url} alt="" className="h-6 w-6 shrink-0 rounded-md opacity-60" />
+                  ) : (
+                    <div className="h-6 w-6 shrink-0 rounded-md bg-muted" />
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{app.name || app.apple_id}</span>
+                  <Button variant="outline" size="xs" onClick={() => onRestoreApp(app.apple_id)}>Restore</Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </Panel>
 
       <Panel title="Layout" description="Where things sit on the dashboard.">

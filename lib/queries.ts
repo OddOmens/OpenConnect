@@ -647,6 +647,60 @@ export function listApps() {
     .map((a: any) => ({ ...a, hidden: !!a.hidden }));
 }
 
+// ---------------------------------------------------------------------------
+// Removed apps
+// ---------------------------------------------------------------------------
+
+export interface RemovedApp { apple_id: string; name: string | null; icon_url: string | null; removed_at: string }
+
+export function listRemovedApps(): RemovedApp[] {
+  return getDb().prepare(`SELECT apple_id, name, icon_url, removed_at FROM removed_apps ORDER BY removed_at DESC`).all() as RemovedApp[];
+}
+
+/** Ids of removed apps, for syncs to skip. */
+export function removedAppIds(): Set<string> {
+  return new Set((getDb().prepare(`SELECT apple_id FROM removed_apps`).all() as { apple_id: string }[]).map((r) => r.apple_id));
+}
+
+/** SKU → id of removed apps, so their in-app purchases (matched by parent SKU) are skipped too. */
+export function removedAppSkus(): Map<string, string> {
+  const rows = getDb().prepare(`SELECT apple_id, sku FROM removed_apps WHERE sku IS NOT NULL`).all() as { apple_id: string; sku: string }[];
+  return new Map(rows.map((r) => [r.sku, r.apple_id]));
+}
+
+/**
+ * Removes an app and everything stored about it: sales, subscriptions, impressions, ratings,
+ * chart positions, reviews and ASO data. Syncs leave it out from then on, even while App Store
+ * Connect still lists it. Returns false when there was no such app.
+ */
+export function removeApp(appleId: string): boolean {
+  const db = getDb();
+  const app = db.prepare(`SELECT apple_id, name, sku, icon_url FROM apps WHERE apple_id = ?`).get(appleId) as
+    { apple_id: string; name: string | null; sku: string | null; icon_url: string | null } | undefined;
+  if (!app) return false;
+  // Every table with an apple_id column, found from the schema so new tables are covered.
+  const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[])
+    .map((t) => t.name)
+    .filter((t) => !['apps', 'removed_apps'].includes(t))
+    .filter((t) => (db.prepare(`SELECT name FROM pragma_table_info(?)`).all(t) as { name: string }[]).some((c) => c.name === 'apple_id'));
+  db.transaction(() => {
+    db.prepare(`INSERT OR REPLACE INTO removed_apps (apple_id, name, sku, icon_url) VALUES (?, ?, ?, ?)`)
+      .run(app.apple_id, app.name, app.sku, app.icon_url);
+    db.prepare(`DELETE FROM aso_version_locales WHERE version_id IN (SELECT id FROM aso_versions WHERE apple_id = ?)`).run(appleId);
+    for (const t of tables) db.prepare(`DELETE FROM "${t}" WHERE apple_id = ?`).run(appleId);
+    db.prepare(`DELETE FROM apps WHERE apple_id = ?`).run(appleId);
+  })();
+  return true;
+}
+
+/**
+ * Lets a removed app back in. The next sync adds it again with new data; its older sales and
+ * impressions come back with a full re-sync (Settings → Data Sync).
+ */
+export function restoreApp(appleId: string): boolean {
+  return getDb().prepare(`DELETE FROM removed_apps WHERE apple_id = ?`).run(appleId).changes > 0;
+}
+
 export function setAppHidden(appleId: string, hidden?: boolean) {
   const db = getDb();
   if (hidden === undefined) {

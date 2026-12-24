@@ -4,7 +4,7 @@
 import { cached } from './cache';
 import { credentialSources, getCredentials, getNotifyConfig, getSyncConfig, getUiPrefs } from './config';
 import { addDays, pacificToday, rangeDay, resolveRange } from './dates';
-import { appTotals, availableMonths, comparisonRange, dailyCoverage, dashboard, dataBounds, HistoryGranularity, listApps, reach, storePresence } from './queries';
+import { appTotals, availableMonths, comparisonRange, dailyCoverage, dashboard, dataBounds, HistoryGranularity, listApps, reach, storePresence, listRemovedApps } from './queries';
 
 export function settingsResponse() {
   const creds = getCredentials();
@@ -25,7 +25,7 @@ export function settingsResponse() {
 }
 
 export function appsResponse() {
-  return cached('apps', () => ({ apps: listApps(), months: availableMonths() }));
+  return cached('apps', () => ({ apps: listApps(), removed: listRemovedApps(), months: availableMonths() }));
 }
 
 export interface DashboardParams {

@@ -13,6 +13,7 @@
 - **Choose the numbers on promo cards.** Rating, Downloads, Countries and Price can each be switched on or off for all cards (Show, in the toolbar) or for one card (its popup). Countries is off by default, and the default wording no longer mentions countries (Loved By now reads "Loved Around The World").
 - **Milestone picks what it celebrates**: downloads, ratings, average rating, written reviews, countries, time on the App Store or the new version. The picker shows each with the app's figure and greys out the ones not reached yet. Automatic takes downloads, else ratings, else time on the App Store.
 - **Badges you pick.** In a promo card's popup, choose which badges it shows and in what order: rating, downloads, ratings, reviews, price, category, time on the App Store, version or countries. They fill the laurels, the chips and the App Store page's info strip. Big Number and Top Rated can also pick what their big figure shows, from the same list as Milestone.
+- **Remove an app completely** (Settings → Customize → Apps → Remove): its sales, subscriptions, impressions, ratings, chart positions, reviews and ASO data are deleted, and syncs leave it out from then on even while App Store Connect still lists it. Removed apps can be restored.
 - **Edit button** on every promo card, to open its settings (clicking the picture still works too).
 - **Stats cards can be set up too**, in the toolbar under each template. Milestone: what it celebrates (first-time downloads, ratings, average rating, years on the App Store, apps, countries), up to three tiles under it in any order, and the small line and the words under the number. Rating: what sits under the rating (review breakdown, top storefronts, both or nothing) and whether to show the storefront count. Review: whether to show the reviewer's country. Countries are off everywhere by default; the Overview's Countries Reached and Storefronts tiles come off once and can be turned back on.
 - **More of each card can be typed over** in its popup: the small capitals line (Launch, What's New, Milestone), the big number (Big Number, Milestone, Top Rated) and the words under it (Milestone, Top Rated). The post kit's captions follow the same choices. For scripts: `nums`, `eb`, `fig`, `figl` and `ms` on `/api/marketing`, and the same options on the marketing_card tool.
@@ -22,6 +23,7 @@
 - Four unused interface components and their packages (Select, Tabs, Tooltip, Separator).
 
 ### Fixed
+- One app that App Store Connect refuses reviews for (often one deleted there) no longer stops reviews for every app after it; the error now names the app and suggests removing it.
 - The Stats Milestone card drew the promo Milestone card instead (both are called Milestone). Stats links now say `kind=stats`; older ones still work.
 - Promo review cards no longer show the reviewer's country unless Countries is on.
 - A rating used as a big figure ("4.6★") drew its star as an empty box. It's drawn as a star now.

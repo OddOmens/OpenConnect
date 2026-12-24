@@ -4,6 +4,7 @@ import { AscError, ReportType, fetchApps, fetchCustomerReviews, fetchReport } fr
 import { fetchChart, fetchUsdRates, isThrottledChart, lookupApps, mapLimit, StoreListing } from './itunes-client';
 import { addDays, daysBetween, monthsBetween, pacificToday, syncWindow, SyncWindow, yearsBetween } from './dates';
 import { TERRITORIES } from './territories';
+import { removedAppIds, removedAppSkus } from './queries';
 import type { ChartId } from './prefs';
 import { syncEngagement } from './analytics';
 import { syncKeywordRanks, syncListings } from './aso';
@@ -245,7 +246,7 @@ const int = (v: string | undefined) => Math.trunc(num(v));
 
 function skuMap(): Map<string, string> {
   const rows = getDb().prepare(`SELECT apple_id, sku FROM apps WHERE sku IS NOT NULL`).all() as { apple_id: string; sku: string }[];
-  return new Map(rows.map((r) => [r.sku, r.apple_id]));
+  return new Map([...removedAppSkus(), ...rows.map((r): [string, string] => [r.sku, r.apple_id])]);
 }
 
 // Columns shared by `sales` and `yearly_sales`.
@@ -314,9 +315,13 @@ function storeReport(plan: ReportPlan, date: string, rows: Record<string, string
     const insert = db.prepare(
       `INSERT INTO yearly_sales (year, ${SALES_COLUMNS.join(', ')}) VALUES (@year, ${SALES_COLUMNS.map((c) => '@' + c).join(', ')})`
     );
+    const removed = removedAppIds();
     db.transaction(() => {
       db.prepare(`DELETE FROM yearly_sales WHERE year = ?`).run(date);
-      for (const r of rows) insert.run({ year: date, ...salesRow(r, skus) });
+      for (const r of rows) {
+        const row = salesRow(r, skus);
+        if (!removed.has(row.apple_id)) insert.run({ year: date, ...row });
+      }
     })();
   } else if (plan.reportType === 'SALES') {
     const insert = db.prepare(
@@ -329,7 +334,11 @@ function storeReport(plan: ReportPlan, date: string, rows: Record<string, string
       if (plan.granularity === 'M') {
         db.prepare(`DELETE FROM sales WHERE granularity = 'D' AND substr(date, 1, 7) = ?`).run(date);
       }
-      for (const r of rows) insert.run({ granularity: plan.granularity, date: day, ...salesRow(r, skus) });
+      const removed = removedAppIds();
+      for (const r of rows) {
+        const row = salesRow(r, skus);
+        if (!removed.has(row.apple_id)) insert.run({ granularity: plan.granularity, date: day, ...row });
+      }
     })();
   } else if (plan.reportType === 'SUBSCRIPTION_EVENT') {
     const insert = db.prepare(`
@@ -337,7 +346,9 @@ function storeReport(plan: ReportPlan, date: string, rows: Record<string, string
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     db.transaction(() => {
       db.prepare(`DELETE FROM sub_events WHERE date = ?`).run(day);
+      const removed = removedAppIds();
       for (const r of rows) {
+        if (removed.has(r['App Apple ID'])) continue;
         insert.run(day, r['App Apple ID'], r['Subscription Name'], r['Subscription Apple ID'], r['Event'],
           r['Subscription Offer Type'] || null, r['Country'], r['Device'] || null, int(r['Quantity']) || 1);
       }
@@ -349,7 +360,9 @@ function storeReport(plan: ReportPlan, date: string, rows: Record<string, string
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     db.transaction(() => {
       db.prepare(`DELETE FROM sub_snapshot WHERE date = ?`).run(day);
+      const removed = removedAppIds();
       for (const r of rows) {
+        if (removed.has(r['App Apple ID'])) continue;
         let trial = 0, intro = 0, promo = 0;
         for (const [col, value] of Object.entries(r)) {
           if (!/subscriptions$/i.test(col) || /^Active Standard/i.test(col)) continue;
@@ -469,6 +482,8 @@ async function syncReviews(state: JobState) {
   state.total = apps.length;
   state.done = 0;
   let added = 0;
+  let reached = 0;
+  const refused: string[] = [];
   for (const app of apps) {
     try {
       const known = new Set(
@@ -492,11 +507,20 @@ async function syncReviews(state: JobState) {
         }
       })();
       added += reviews.length;
+      reached++;
     } catch (err: any) {
-      state.errors.push(`Reviews for ${app.name}: ${err.message}`);
-      if (err instanceof AscError && err.isPermission) break;
+      // A refusal for one app (often one deleted in App Store Connect) mustn't stop the rest.
+      if (err instanceof AscError && err.isPermission) refused.push(app.name);
+      else state.errors.push(`Reviews for ${app.name}: ${err.message}`);
     }
     state.done++;
+  }
+  if (refused.length && !reached) {
+    state.errors.push(`Reviews: ${refused.length === 1 ? refused[0] : 'every app'}: the API key in use does not allow this request. ` +
+      'The API key needs the right role in App Store Connect → Users and Access → Integrations.');
+  } else if (refused.length) {
+    state.errors.push(`Reviews for ${refused.join(', ')}: Apple refused access, though other apps worked. ` +
+      `If ${refused.length === 1 ? 'this app was' : 'these apps were'} deleted or moved in App Store Connect, remove ${refused.length === 1 ? 'it' : 'them'} in Settings → Customize → Apps.`);
   }
   return added;
 }
@@ -520,7 +544,8 @@ async function runAscSync(state: JobState) {
   const db = getDb();
 
   state.phase = 'Fetching apps';
-  const apps = await fetchApps();
+  const removed = removedAppIds();
+  const apps = (await fetchApps()).filter((a) => !removed.has(a.id));
   const upsert = db.prepare(`
     INSERT INTO apps (apple_id, name, bundle_id, sku, platform, primary_locale) VALUES (?, ?, ?, ?, 'iOS', ?)
     ON CONFLICT(apple_id) DO UPDATE SET name = excluded.name, bundle_id = excluded.bundle_id, sku = excluded.sku,
@@ -597,7 +622,8 @@ async function runStoreSync(state: JobState) {
   let apps = db.prepare(`SELECT apple_id FROM apps`).all() as { apple_id: string }[];
   if (!apps.length) {
     state.phase = 'Fetching apps';
-    const fetched = await fetchApps();
+    const removed = removedAppIds();
+    const fetched = (await fetchApps()).filter((a) => !removed.has(a.id));
     const upsert = db.prepare(`INSERT OR IGNORE INTO apps (apple_id, name, bundle_id, sku) VALUES (?, ?, ?, ?)`);
     fetched.forEach((a) => upsert.run(a.id, a.name, a.bundleId, a.sku));
     apps = fetched.map((a) => ({ apple_id: a.id }));

@@ -14,6 +14,7 @@ import { ApiTokensSection } from "./api-tokens-section"
 import { CustomizeSettings } from "./customize-settings"
 import { Panel, Row } from "./panel"
 import type { App } from "@/components/dashboard/app-selector"
+import type { RemovedApp } from "@/lib/queries"
 import { inputCls } from "@/components/ui/field"
 
 export interface ServerSettings {
@@ -35,9 +36,10 @@ const SECTIONS = {
 } as const
 type SectionKey = keyof typeof SECTIONS
 
-export function SettingsView({ initial, apps: initialApps, version }: { initial: ServerSettings; apps: App[]; version: string }) {
+export function SettingsView({ initial, apps: initialApps, removed: initialRemoved, version }: { initial: ServerSettings; apps: App[]; removed: RemovedApp[]; version: string }) {
   const [section, setSection] = React.useState<SectionKey>("general")
   const [apps, setApps] = React.useState(initialApps)
+  const [removed, setRemoved] = React.useState(initialRemoved)
 
   // One copy of the display prefs for General and Customize. Only changed fields are sent,
   // so nothing saved elsewhere (another tab, the marketing page) gets overwritten.
@@ -62,10 +64,24 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
   }, [])
   const savedNote = saved && <span className="text-xs text-muted-foreground">{saved === "saving" ? "Saving…" : "Saved"}</span>
 
+  const reloadApps = async () => {
+    const res = await fetch("/api/apps").catch(() => null)
+    if (!res?.ok) return
+    const body = await res.json()
+    setApps(body.apps || [])
+    setRemoved(body.removed || [])
+  }
   const toggleApp = async (appleId: string) => {
     await fetch("/api/apps", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apple_id: appleId }) })
-    const res = await fetch("/api/apps").catch(() => null)
-    if (res?.ok) setApps((await res.json()).apps || [])
+    await reloadApps()
+  }
+  const removeApp = async (appleId: string) => {
+    await fetch(`/api/apps?apple_id=${encodeURIComponent(appleId)}`, { method: "DELETE" })
+    await reloadApps()
+  }
+  const restoreApp = async (appleId: string) => {
+    await fetch("/api/apps", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apple_id: appleId, restore: true }) })
+    await reloadApps()
   }
 
   // The open section lives in the URL hash, so links like /settings#security work.
@@ -108,7 +124,7 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
 
         <main className="min-w-0 space-y-6">
           {section === "general" && <GeneralSettings prefs={prefs} update={updatePrefs} />}
-          {section === "customize" && <CustomizeSettings prefs={prefs} onPrefs={updatePrefs} apps={apps} onToggleApp={toggleApp} />}
+          {section === "customize" && <CustomizeSettings prefs={prefs} onPrefs={updatePrefs} apps={apps} onToggleApp={toggleApp} removed={removed} onRemoveApp={removeApp} onRestoreApp={restoreApp} />}
           {section === "connect" && <ConnectSettings initial={initial} />}
           {section === "sync" && <SyncSettings initial={initial.sync} />}
           {section === "notifications" && <NotifySettings initial={initial.notify} />}

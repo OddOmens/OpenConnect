@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenConnect</title>
+  <link rel="stylesheet" href="picker.css" />
+</head>
+<body>
+  <main>
+    <img src="logo.svg" alt="" class="logo" width="72" height="72" />
+    <h1 id="title">Starting OpenConnect</h1>
+    <p id="status" class="lead" role="status" aria-live="polite">Your data stays on this Mac.</p>
+    <div id="spinner" class="spinner" aria-hidden="true"></div>
+    <div id="actions" class="actions center" hidden>
+      <button type="button" id="server" class="secondary">Connect to a Server</button>
+      <button type="button" id="retry">Try Again</button>
+    </div>
+    <p class="hint">The first start after installing or updating takes a few seconds longer.</p>
+  </main>
+  <script src="starting.js"></script>
+</body>
+</html>

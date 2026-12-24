@@ -68,4 +68,19 @@ form.addEventListener('submit', async (e) => {
   }
 });
 
+// OpenConnect on this Mac, when this copy of the app can run it.
+invoke('local_available').then((ok) => {
+  if (!ok) return;
+  const box = document.getElementById('local');
+  box.hidden = false;
+  const btn = document.getElementById('use-local');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    await invoke('use_local').catch((err) => {
+      show(String(err), 'error');
+      btn.disabled = false;
+    });
+  });
+}).catch(() => {});
+
 init();

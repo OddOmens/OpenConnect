@@ -1,8 +1,11 @@
-//! OpenConnect for the Mac (and Windows/Linux).
+//! OpenConnect for the Mac.
 //!
-//! The app holds no copy of the web app. On first launch it shows a small server picker
-//! (../ui); after that the window opens the chosen OpenConnect server's own dashboard, so the
-//! desktop app is always the same version as the server it talks to, and stays a few MB.
+//! Two ways to run, chosen in the OpenConnect menu:
+//! - **This Mac** (the default when the app carries the bundled servers): OpenConnect itself runs
+//!   inside the app (local.rs), on this Mac's loopback address, and the window opens it signed in.
+//!   No server, Docker or Tailscale needed.
+//! - **A server**: the window opens an OpenConnect server you run elsewhere, picked in a small
+//!   server picker (../ui), so it is always the same version as that server.
 //!
 //! Security model, in short:
 //! - The server's pages are a remote origin to Tauri and can't call anything in the app: the
@@ -36,6 +39,9 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
+mod local;
+use local::{LocalServer, State as LocalState};
+
 const MAIN: &str = "main";
 /// OpenConnect's default port, tried when an address without one doesn't answer.
 const DEFAULT_PORT: u16 = 3000;
@@ -62,7 +68,19 @@ impl Current {
 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
+    /// "local" (this Mac) or "remote" (`server`). Missing in files from before this Mac mode
+    /// existed: then a saved server means remote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<String>,
     server: Option<String>,
+}
+
+/// OpenConnect running inside the app, when it is.
+#[derive(Default)]
+struct Local {
+    server: Mutex<Option<Arc<LocalServer>>>,
+    /// When the window was last signed in again, so a refused sign-in can't loop.
+    last_sign_in: Mutex<Option<Instant>>,
 }
 
 #[derive(Deserialize)]
@@ -84,20 +102,121 @@ fn saved_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("server.json"))
 }
 
+fn load_file(app: &AppHandle) -> Saved {
+    saved_path(app)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
 fn load_saved(app: &AppHandle) -> Option<Url> {
-    let text = fs::read_to_string(saved_path(app)?).ok()?;
-    let saved: Saved = serde_json::from_str(&text).ok()?;
-    let url = Url::parse(&saved.server?).ok()?;
+    let url = Url::parse(&load_file(app).server?).ok()?;
     matches!(url.scheme(), "http" | "https").then_some(url)
 }
 
-fn store_saved(app: &AppHandle, url: &Url) -> Result<(), String> {
+/// Whether to start on this Mac: chosen, or nothing chosen yet and the app can.
+fn wants_local(app: &AppHandle) -> bool {
+    let saved = load_file(app);
+    match saved.mode.as_deref() {
+        Some("local") => true,
+        Some(_) => false,
+        None => saved.server.is_none(),
+    }
+}
+
+fn write_saved(app: &AppHandle, saved: &Saved) -> Result<(), String> {
     let path = saved_path(app).ok_or("No settings folder for this user")?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let saved = Saved { server: Some(url.to_string()) };
-    fs::write(&path, serde_json::to_string_pretty(&saved).unwrap()).map_err(|e| e.to_string())
+    fs::write(&path, serde_json::to_string_pretty(saved).unwrap()).map_err(|e| e.to_string())
+}
+
+fn store_saved(app: &AppHandle, url: &Url) -> Result<(), String> {
+    write_saved(app, &Saved { mode: Some("remote".into()), server: Some(url.to_string()) })
+}
+
+/// Remembers "this Mac", keeping the last server for the picker.
+fn store_local(app: &AppHandle) -> Result<(), String> {
+    let previous = load_file(app);
+    write_saved(app, &Saved { mode: Some("local".into()), server: previous.server })
+}
+
+fn resources(app: &AppHandle) -> Option<PathBuf> {
+    app.path().resource_dir().ok().map(|d| d.join("server"))
+}
+
+fn local_paths(app: &AppHandle) -> Option<local::Paths> {
+    let resources = resources(app)?;
+    if !local::available(&resources) {
+        return None;
+    }
+    Some(local::Paths {
+        resources,
+        data_dir: app.path().app_data_dir().ok()?.join("data"),
+        log_dir: app.path().app_log_dir().ok()?,
+    })
+}
+
+/// The bundled "starting" page, shown while OpenConnect starts on this Mac.
+fn starting_url() -> Url {
+    picker_url().join("starting.html").unwrap()
+}
+
+/// Starts OpenConnect on this Mac (if it isn't running) and points the window at it: the
+/// starting page first, then the signed-in dashboard once it answers.
+fn start_local(app: &AppHandle) -> Result<(), String> {
+    let paths = local_paths(app).ok_or("This copy of OpenConnect can only connect to a server.")?;
+    let state = app.state::<Local>();
+    let server = {
+        let mut slot = state.server.lock().unwrap();
+        match slot.as_ref() {
+            Some(s) => s.clone(),
+            None => {
+                let s = Arc::new(LocalServer::start(paths, local::Launch::new()?));
+                *slot = Some(s.clone());
+                s
+            }
+        }
+    };
+    app.state::<Current>().set(Url::parse(&server.launch.base_url()).unwrap());
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.navigate(starting_url());
+    }
+    // Opens the dashboard once it answers; the starting page shows trouble meanwhile.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(180);
+        while Instant::now() < deadline {
+            match server.status().state {
+                LocalState::Running => {
+                    sign_in(&handle, &server);
+                    return;
+                }
+                LocalState::Error | LocalState::Stopped => return,
+                LocalState::Starting => std::thread::sleep(Duration::from_millis(250)),
+            }
+        }
+    });
+    Ok(())
+}
+
+fn sign_in(app: &AppHandle, server: &LocalServer) {
+    *app.state::<Local>().last_sign_in.lock().unwrap() = Some(Instant::now());
+    if let (Some(window), Ok(url)) = (app.get_webview_window(MAIN), Url::parse(&server.launch.sign_in_url())) {
+        let _ = window.navigate(url);
+    }
+}
+
+fn stop_local(app: &AppHandle) {
+    let server = app.state::<Local>().server.lock().unwrap().take();
+    if let Some(server) = server {
+        server.shutdown();
+    }
+}
+
+fn local_running(app: &AppHandle) -> bool {
+    app.state::<Local>().server.lock().unwrap().is_some()
 }
 
 /// The bundled picker's own address: tauri://localhost on macOS and Linux, http://tauri.localhost on Windows.
@@ -273,9 +392,52 @@ fn connect(app: AppHandle, current: State<Current>, checked: State<Checked>, url
     let url = Url::parse(&url).map_err(|e| e.to_string())?;
     let url = may_connect(checked.0.lock().unwrap().as_ref(), &url, insecure.unwrap_or(false))?;
     store_saved(&app, &url)?;
+    // A server elsewhere: OpenConnect on this Mac isn't needed any more.
+    stop_local(&app);
     current.set(url.clone());
     let window = app.get_webview_window(MAIN).ok_or("The window is gone")?;
     window.navigate(url).map_err(|e| e.to_string())
+}
+
+/// Whether OpenConnect can run on this Mac (the bundled servers are in the app).
+#[tauri::command]
+fn local_available(app: AppHandle) -> bool {
+    #[cfg(debug_assertions)]
+    eprintln!("[openconnect] local_available called");
+    local_paths(&app).is_some()
+}
+
+/// Runs OpenConnect on this Mac from now on.
+#[tauri::command]
+fn use_local(app: AppHandle) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    eprintln!("[openconnect] use_local called");
+    local_paths(&app).ok_or("This copy of OpenConnect can only connect to a server.")?;
+    store_local(&app)?;
+    start_local(&app)
+}
+
+/// How OpenConnect on this Mac is doing, for the starting page.
+#[tauri::command]
+fn local_status(app: AppHandle) -> Option<local::Status> {
+    #[cfg(debug_assertions)]
+    eprintln!("[openconnect] local_status called");
+    app.state::<Local>().server.lock().unwrap().as_ref().map(|s| s.status())
+}
+
+/// Starts OpenConnect on this Mac again after it failed.
+#[tauri::command]
+fn local_restart(app: AppHandle) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    eprintln!("[openconnect] local_restart called");
+    let server = app.state::<Local>().server.lock().unwrap().clone();
+    match server {
+        Some(s) => {
+            s.restart();
+            start_local(&app)
+        }
+        None => start_local(&app),
+    }
 }
 
 /// The server to save, if `url` is the one `check_server` just found (and, when that wasn't
@@ -337,6 +499,12 @@ impl Browser {
     }
 }
 
+/// Whether `url` is OpenConnect running on this Mac.
+fn is_local_server(app: &AppHandle, url: &Url) -> bool {
+    let server = app.state::<Local>().server.lock().unwrap().clone();
+    server.is_some_and(|s| Url::parse(&s.launch.base_url()).is_ok_and(|base| base.origin() == url.origin()))
+}
+
 fn deny_device_permissions(_: tauri::Webview<Wry>, kind: PermissionKind) -> PermissionResponse {
     match kind {
         // Card video previews in Marketing play muted on their own; no device or data behind it.
@@ -359,6 +527,7 @@ fn guarded<'a>(
 ) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     let nav_current = current.clone();
     let nav_browser = browser.clone();
+    let nav_app = app.clone();
     let pop_current = current.clone();
     let pop_browser = browser.clone();
     let pop_app = app.clone();
@@ -366,6 +535,18 @@ fn guarded<'a>(
     builder
         .on_permission_request(deny_device_permissions)
         .on_navigation(move |url| {
+            // On this Mac there is no password: a sign-in page means the session ran out, so
+            // the window signs in again (at most every 10 seconds, so a refusal can't loop).
+            if url.path() == "/login" && is_local_server(&nav_app, url) {
+                let local = nav_app.state::<Local>();
+                let recent = local.last_sign_in.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(10));
+                let server = local.server.lock().unwrap().clone();
+                if let (false, Some(server)) = (recent, server) {
+                    let app = nav_app.clone();
+                    tauri::async_runtime::spawn(async move { sign_in(&app, &server) });
+                    return false;
+                }
+            }
             if may_show(url, nav_current.get().as_ref()) {
                 return true;
             }
@@ -395,7 +576,9 @@ fn guarded<'a>(
 }
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let change = MenuItem::with_id(app, "change-server", "Change Server…", true, None::<&str>)?;
+    let change = MenuItem::with_id(app, "change-server", "Connect to a Server…", true, None::<&str>)?;
+    let this_mac = MenuItem::with_id(app, "use-local", "Use OpenConnect on This Mac", local_paths(app).is_some(), None::<&str>)?;
+    let logs = MenuItem::with_id(app, "show-logs", "Show Logs", true, None::<&str>)?;
     let reload = MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?;
     let fullscreen = MenuItem::with_id(
         app,
@@ -412,7 +595,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &[
             &PredefinedMenuItem::about(app, Some("About OpenConnect"), None)?,
             &sep()?,
+            &this_mac,
             &change,
+            &logs,
             &sep()?,
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::hide_others(app, None)?,
@@ -449,6 +634,16 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 fn on_menu(app: &AppHandle, id: &str) {
     let Some(window) = app.get_webview_window(MAIN) else { return };
     match id {
+        "use-local" => {
+            let _ = store_local(app);
+            let _ = start_local(app);
+        }
+        "show-logs" => {
+            if let Ok(dir) = app.path().app_log_dir() {
+                let _ = fs::create_dir_all(&dir);
+                let _ = app.opener().open_path(dir.to_string_lossy(), None::<&str>);
+            }
+        }
         "change-server" => {
             let mut url = picker_url();
             url.set_query(Some("change=1"));
@@ -465,10 +660,14 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
 }
 
-fn open_main(app: &AppHandle, current: &Current) -> tauri::Result<WebviewWindow> {
-    let start = match current.get() {
-        Some(server) => WebviewUrl::External(server),
-        None => WebviewUrl::App("index.html".into()),
+fn open_main(app: &AppHandle, current: &Current, local: bool) -> tauri::Result<WebviewWindow> {
+    let start = if local {
+        WebviewUrl::App("starting.html".into())
+    } else {
+        match current.get() {
+            Some(server) => WebviewUrl::External(server),
+            None => WebviewUrl::App("index.html".into()),
+        }
     };
     let browser = Arc::new(Browser { app: app.clone(), last: Mutex::new(None) });
     let builder = WebviewWindowBuilder::new(app, MAIN, start)
@@ -493,19 +692,47 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Current::default())
         .manage(Checked::default())
-        .invoke_handler(tauri::generate_handler![check_server, connect, saved_server])
+        .manage(Local::default())
+        .invoke_handler(tauri::generate_handler![check_server, connect, saved_server, local_available, use_local, local_status, local_restart])
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| {
             let handle = app.handle().clone();
             let current = app.state::<Current>().inner().clone();
-            if let Some(saved) = load_saved(&handle) {
-                current.set(saved);
+            let local = wants_local(&handle) && local_paths(&handle).is_some();
+            if !local {
+                if let Some(saved) = load_saved(&handle) {
+                    current.set(saved);
+                }
             }
-            open_main(&handle, &current)?;
+            open_main(&handle, &current, local)?;
+            if local {
+                start_local(&handle).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running OpenConnect");
+        .on_window_event(|window, event| {
+            // While OpenConnect runs on this Mac, closing the window keeps it (and its syncs)
+            // running, like other Mac apps; the Dock icon brings the window back and ⌘Q quits.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == MAIN && local_running(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while starting OpenConnect")
+        .run(|app, event| match event {
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => {
+                if let Some(window) = app.get_webview_window(MAIN) {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            tauri::RunEvent::Exit => stop_local(app),
+            _ => {}
+        });
 }
 
 #[cfg(test)]

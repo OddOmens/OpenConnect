@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { ZipArchive } from 'archiver';
 import type { App, CreativeId, DeviceId } from '../src/shared/types.ts';
 import { CREATIVE_IDS } from '../src/shared/types.ts';
@@ -13,6 +13,19 @@ import { slugify } from '../src/shared/presets.ts';
 import { DATA_DIR, HttpError } from './store.ts';
 
 let browserPromise: Promise<Browser> | null = null;
+
+/**
+ * With OPENCONNECT_STUDIO_KEY set (the Mac app), this server answers only requests carrying the key:
+ * add it to the render page's requests to this server, and to nothing else it might load.
+ */
+async function withStudioKey(page: Page) {
+  const key = process.env.OPENCONNECT_STUDIO_KEY;
+  if (!key) return;
+  const own = `http://127.0.0.1:${Number(process.env.PORT ?? 4317)}`;
+  await page.route((url) => url.origin === own, (route) =>
+    route.continue({ headers: { ...route.request().headers(), 'x-openconnect-studio-key': key } }),
+  );
+}
 let idleTimer: NodeJS.Timeout | null = null;
 
 /** Any Chromium that Playwright has cached, newest first — used when the pinned revision isn't installed. */
@@ -97,6 +110,7 @@ export async function renderSlides(
 
   const browser = await getBrowser();
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  await withStudioKey(page);
   try {
     const size = (opts.sizeKey ? `&size=${encodeURIComponent(opts.sizeKey)}` : '') + (scale !== 1 ? `&scale=${scale}` : '');
     const set = (app.activeSet ? `&set=${app.activeSet}` : '') + (app.activeLang ? `&lang=${encodeURIComponent(app.activeLang)}` : '');
@@ -140,6 +154,7 @@ export async function renderCreative(baseUrl: string, app: App, id: CreativeId, 
   const [w, h] = spec.sizes[sizeKey].map((v) => Math.round(v * scale));
   const browser = await getBrowser();
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  await withStudioKey(page);
   try {
     const q = `creative=${id}&size=${encodeURIComponent(sizeKey)}${scale !== 1 ? `&scale=${scale}` : ''}`;
     const set = (app.activeSet ? `&set=${app.activeSet}` : '') + (app.activeLang ? `&lang=${encodeURIComponent(app.activeLang)}` : '');

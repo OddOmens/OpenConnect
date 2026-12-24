@@ -10,6 +10,9 @@
 //   token kept in an HttpOnly, SameSite cookie.
 // - Requests that change something are refused when the browser says they came from
 //   another site (CSRF), and repeated wrong passwords are slowed down.
+// - In the Mac app (desktop/), OpenConnect runs on the Mac's loopback address and the app's
+//   window signs itself in with OPENCONNECT_DESKTOP_TOKEN, a random secret the app makes at
+//   every launch (/api/auth/desktop). No password or setup code is used there.
 
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -115,9 +118,26 @@ export function setPassword(password: string, keepSessionToken?: string) {
   getDb().prepare(`DELETE FROM sessions WHERE id_hash != ?`).run(keep);
 }
 
+// --- The Mac app ---------------------------------------------------------------------
+
+/** The Mac app's launch secret, when this server runs inside it. */
+export function desktopToken(): string | null {
+  const t = process.env.OPENCONNECT_DESKTOP_TOKEN || '';
+  return t.length >= 32 ? t : null;
+}
+
+export function checkDesktopToken(given: unknown): boolean {
+  const expected = desktopToken();
+  if (!expected || typeof given !== 'string') return false;
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 /** The one-time code that first-run setup asks for; logged so only the server's owner sees it. */
 export function setupCode(): string | null {
-  if (!authEnabled() || passwordSource()) return null;
+  // The Mac app signs its window in itself; nobody chooses a password there.
+  if (!authEnabled() || passwordSource() || desktopToken()) return null;
   if (!g.__setupCode) {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
     const pick = () => Array.from(crypto.randomBytes(4), (b) => alphabet[b % alphabet.length]).join('');

@@ -27,6 +27,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg);
@@ -72,3 +73,22 @@ button.secondary { background: transparent; color: var(--fg); border-color: var(
 button:disabled { opacity: 0.6; cursor: progress; }
 .hint { color: var(--muted); font-size: 13px; margin-top: 28px; }
 code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 0.95em; }
+.lead.error { color: var(--error); }
+.actions.center { justify-content: center; }
+.spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--fg);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.local {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.local p { color: var(--muted); font-size: 14px; margin: 0 0 10px; }

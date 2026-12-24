@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -25,6 +26,21 @@ const publicBaseOf = (host: string | null, proto: string) => (host ? `${proto}:/
 
 const server = express();
 const app = express.Router();
+
+// In the Mac app this renderer listens on the computer's loopback address, which other accounts on
+// the same Mac can reach too. The app then gives it a key (OPENCONNECT_STUDIO_KEY) and it answers
+// only requests that carry it: the dashboard's proxy (lib/studio/access.ts) and its own headless
+// browser (renderer.ts) send it. Without the variable (Docker, development) nothing changes.
+export const STUDIO_KEY_HEADER = 'x-openconnect-studio-key';
+const STUDIO_KEY = process.env.OPENCONNECT_STUDIO_KEY || '';
+if (STUDIO_KEY) {
+  const expected = crypto.createHash('sha256').update(STUDIO_KEY).digest();
+  server.use((req, res, next) => {
+    const given = crypto.createHash('sha256').update(req.header(STUDIO_KEY_HEADER) ?? '').digest();
+    if (crypto.timingSafeEqual(given, expected)) return next();
+    res.status(403).json({ error: 'Forbidden' });
+  });
+}
 
 type Handler = (req: Request, res: Response) => unknown;
 const h = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => {
@@ -272,3 +288,11 @@ if (!isProd) {
 server.listen(PORT, HOST, () => {
   console.log(`\n  Screenshot studio running at ${BASE_URL}\n`);
 });
+
+// The Mac app stops the renderer by closing its stdin; if the app is killed the pipe closes too,
+// so the renderer never outlives it.
+if (process.env.OPENCONNECT_STOP_ON_STDIN_CLOSE === '1') {
+  process.stdin.on('close', () => process.exit(0));
+  process.stdin.on('end', () => process.exit(0));
+  process.stdin.resume();
+}

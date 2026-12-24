@@ -10,7 +10,7 @@
   <main>
     <img src="logo.svg" alt="" class="logo" width="72" height="72" />
     <h1>Connect to OpenConnect</h1>
-    <p class="lead">Enter the address of your OpenConnect server, the same one you open in a browser.</p>
+    <p class="lead">Enter the address of your own OpenConnect server, the same one you open in a browser.</p>
 
     <form id="form" novalidate>
       <label for="url">Server address</label>
@@ -22,6 +22,11 @@
         <button type="submit" id="connect">Connect</button>
       </div>
     </form>
+
+    <div id="local" class="local" hidden>
+      <p>No server? OpenConnect can run right here, with your data kept on this Mac.</p>
+      <button type="button" id="use-local" class="secondary">Use OpenConnect on This Mac</button>
+    </div>
 
     <p class="hint">No <code>https://</code> or port given? A named server is tried over https first, then on OpenConnect's usual port <code>3000</code>.</p>
   </main>

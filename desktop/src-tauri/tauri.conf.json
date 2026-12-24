@@ -14,10 +14,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "category": "Business",
-    "shortDescription": "Your App Store numbers on the desktop",
-    "longDescription": "A desktop window onto your own OpenConnect server: sales, ASO and marketing for your App Store apps.",
+    "shortDescription": "Your App Store numbers on your Mac",
+    "longDescription": "OpenConnect on your Mac: sales, ASO, marketing and App Store screenshots for your apps, running on this Mac or connected to your own OpenConnect server.",
     "copyright": "Odd Omens LLC",
     "icon": [
       "icons/32x32.png",
@@ -27,12 +30,24 @@
       "icons/icon.png"
     ],
     "macOS": {
-      "minimumSystemVersion": "11.0",
+      "minimumSystemVersion": "13.5",
       "dmg": {
-        "windowSize": { "width": 540, "height": 340 },
-        "appPosition": { "x": 140, "y": 160 },
-        "applicationFolderPosition": { "x": 400, "y": 160 }
+        "windowSize": {
+          "width": 540,
+          "height": 340
+        },
+        "appPosition": {
+          "x": 140,
+          "y": 160
+        },
+        "applicationFolderPosition": {
+          "x": 400,
+          "y": 160
+        }
       }
+    },
+    "resources": {
+      "../bundle/": "server/"
     }
   }
 }

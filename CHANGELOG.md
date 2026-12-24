@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- **OpenConnect for Mac**: a small native app (desktop/, built with Tauri, a few MB) that opens your own OpenConnect server in its own window. It asks for the server's address once and is always the same version as the server. GitHub Actions builds it as a universal DMG (Actions → Desktop), signed and notarized when the Apple secrets are set; a `desktop-v*` tag publishes it as a release.
+- **OpenConnect for Mac**: a small native app (desktop/, built with Tauri, a few MB) that opens your own OpenConnect server in its own window. It asks for the server's address once and is always the same version as the server. GitHub Actions builds it as a universal DMG (Actions → Desktop), signed and notarized when the Apple secrets are set; a `desktop-v*` tag publishes it as a release. Setup checks the address really is an OpenConnect server before saving it, tries https first for named servers (such as `*.ts.net`), and asks twice before using plain http across the internet. Plain-http servers on your network or tailnet open in the window too.
 - **Marketing, one view per app**: pick the app in the side bar's app list (as on the Dashboard and ASO). Its promo cards and stats cards show together, filtered with All · Promos · Stats · Animated; All Apps shows the stats cards. One size picker sets both (stats cards come in 4:5 and 9:16). Settings move to a panel on the right: **All cards** (promo look, text, screenshots; stats theme and range), or click a card for its own settings. The corner button enlarges a card, with its animation. On narrower screens the settings open in a popup.
 - **Conversion**, a new dashboard section: impressions → product page views → first-time downloads → in-app purchases, with the rate at each step and its change in percentage points against the period before. Under it: impressions to downloads, proceeds per download, proceeds per 1,000 impressions and the share of redownloads. Under All Apps, every app's conversion rate side by side; apps with fewer than 20 page views are greyed out, since their rate is mostly noise. Click an app to open it.
 - **New key metrics** worked out from the others: Conversion Rate, Page View Rate, Impression Conversion, Proceeds per Download, Purchases per Download, Redownload Share, Downloads per Day and Proceeds per Day. Rates change in percentage points. Hover over one to see how it's calculated. Conversion Rate and Proceeds per Download are switched on; add the others from Customize. The Apps table gets a Conversion column.
@@ -18,6 +18,7 @@
 - **More of each card can be typed over** in its popup: the small capitals line (Launch, What's New, Milestone), the big number (Big Number, Milestone, Top Rated) and the words under it (Milestone, Top Rated). The post kit's captions follow the same choices. For scripts: `nums`, `eb`, `fig`, `figl` and `ms` on `/api/marketing`, and the same options on the marketing_card tool.
 
 ### Removed
+- The README screenshots, which showed real sales figures.
 - Four unused interface components and their packages (Select, Tabs, Tooltip, Separator).
 
 ### Fixed
@@ -102,7 +103,7 @@
 - **Marketing loads much faster.** The grid's previews are drawn smaller (full size when you open or download a card), Reviews cards no longer use a costly blurred shadow, and app icons and listings download once, outside the one-at-a-time render queue.
 - **Loved By's legend** counts the countries without downloads too: "10 of 175 App Store countries · 165 not yet".
 - **A more consistent look:** every input and select shares one style (with placeholders and focus rings), status colours match in light and dark, popups use the same headings, Settings lines up with the top bar and shows "Saved" once, and every button has a keyboard focus ring. Section names in Customize match the dashboard's (History, Breakdowns).
-- **Screenshots** cards read "See Afternoon / In Action" on two lines.
+- **Screenshots** cards read "See Daybook / In Action" on two lines.
 - Card images are tied to the build, so a browser never keeps showing a card drawn by an older version after an update.
 - **What's New** cards read "Version / 1.4.0 / Is Here!" on three lines, and release notes are trimmed to what fits.
 - **Reviews** cards shorten a long front review to what fits under the headline and rating, so it never runs into the header.

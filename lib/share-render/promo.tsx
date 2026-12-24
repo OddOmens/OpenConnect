@@ -175,7 +175,7 @@ function colours(style: PromoStyleId, accent: string): Omit<Palette, 'frame' | '
 /** Headline text without its *accent word* markers. */
 export const unmark = (text: string) => text.replace(/\*/g, '');
 
-/** "Meet *Afternoon*" → [["Meet ", false], ["Afternoon", true]]. An unclosed * runs to the end. */
+/** "Meet *Daybook*" → [["Meet ", false], ["Daybook", true]]. An unclosed * runs to the end. */
 function marked(text: string): [string, boolean][] {
   return text.split('*').map((part, i) => [part, i % 2 === 1] as [string, boolean]).filter(([t]) => t);
 }

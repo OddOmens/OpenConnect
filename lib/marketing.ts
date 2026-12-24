@@ -160,7 +160,7 @@ export function numberLine(
   if (kind === 'ratings') return `ratings for *${data.name}* and counting`;
   if (kind === 'reviews') return `people reviewed *${data.name}*`;
   if (kind === 'version') return `the newest *${data.name}* is here`;
-  // "2" + "years of Afternoon on the App Store"
+  // "2" + "years of Daybook on the App Store"
   if (kind.startsWith('anniversary:')) return `${kind.slice(12).split(' ')[0].toLowerCase()} of *${data.name}* on the App Store`;
   return `*${data.name}*`;
 }

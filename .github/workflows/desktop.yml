@@ -122,6 +122,11 @@ jobs:
           hdiutil detach "$MOUNT"
           codesign --verify --deep --strict --verbose=2 /Applications/OpenConnect.app
           lipo -archs /Applications/OpenConnect.app/Contents/MacOS/*
+          # desktop/src-tauri/Info.plist made it in: without it, plain-http servers on the LAN or
+          # tailnet are blocked in the window by App Transport Security.
+          PLIST=/Applications/OpenConnect.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' "$PLIST" | grep -qx true
+          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$PLIST"
           du -sh /Applications/OpenConnect.app "$DMG"
           if [ "$HAS_APPLE_CERT" = yes ] && [ "$HAS_NOTARY_KEY" = yes ]; then
             spctl --assess --type execute --verbose=4 /Applications/OpenConnect.app

@@ -10,8 +10,6 @@ Downloads, proceeds, in-app purchases, subscriptions, reviews, impressions, plus
 [![CI](https://github.com/OddOmens/OpenConnect/actions/workflows/ci.yml/badge.svg)](https://github.com/OddOmens/OpenConnect/actions/workflows/ci.yml)
 [![License: MIT + Commons Clause](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-blue)](LICENSE)
 
-![OpenConnect dashboard](docs/screenshots/dashboard.png)
-
 </div>
 
 ## Why
@@ -37,17 +35,6 @@ App Store Connect spreads your numbers over several slow pages and only keeps da
 - **An app on your phone:** add it to your iPhone's Home Screen (Share → Add to Home Screen) or install it from Chrome, and it opens full screen with a tab bar, popups that slide up as sheets, pull to refresh, and an offline screen when the server can't be reached. Phone access needs HTTPS, e.g. through Tailscale.
 - **Incremental sync:** a routine sync takes a handful of requests, not a 365-day backfill.
 - **Private by default:** one password protects everything, and the container runs read-only with no Linux capabilities.
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/sync-report.png" alt="Sync report popup"></td>
-    <td><img src="docs/screenshots/sync-dialog.png" alt="Sync status and report coverage"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>The sync report: what each sync changed</sub></td>
-    <td align="center"><sub>Sync status and report coverage</sub></td>
-  </tr>
-</table>
 
 ## Quick start
 

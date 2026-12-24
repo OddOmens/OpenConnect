@@ -8,7 +8,7 @@ import { languageName, translationProgress, untranslated, viewLanguage } from '.
 
 /**
  * A clean, self-describing record of one app's screenshot set: what Claude (or anything else) reads to
- * answer "Afternoon has 6 iPhone screenshots — what's on each one?"
+ * answer "Daybook has 6 iPhone screenshots — what's on each one?"
  */
 export interface AppData {
   id: string;

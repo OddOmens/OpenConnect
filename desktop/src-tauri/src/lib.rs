@@ -13,6 +13,9 @@
 //! - Camera, microphone, screen capture, location, notifications and the rest are denied
 //!   without asking: OpenConnect uses none of them.
 //! - Popups from the server (card exports, downloads) open in another guarded app window.
+//! - Onboarding: `connect` only opens a server that `check_server` has just found answering as
+//!   OpenConnect, and plain http across the internet needs a second, explicit "Connect anyway".
+//!   A bare name like `openconnect.example.com` or a `*.ts.net` name is tried over https first.
 
 use std::{
     fs,
@@ -42,6 +45,11 @@ const BROWSER_GAP: Duration = Duration::from_millis(800);
 /// The server the window is pointed at, shared with the navigation guard.
 #[derive(Default, Clone)]
 struct Current(Arc<Mutex<Option<Url>>>);
+
+/// The server `check_server` found last, and whether it was safe. `connect` accepts only this
+/// one, so nothing can save an address that wasn't checked as a real OpenConnect server.
+#[derive(Default)]
+struct Checked(Mutex<Option<(Url, bool)>>);
 
 impl Current {
     fn get(&self) -> Option<Url> {
@@ -105,8 +113,10 @@ fn is_picker(url: &Url) -> bool {
     url.scheme() == picker.scheme() && url.host_str() == picker.host_str() && url.port() == picker.port()
 }
 
-/// What someone typed, as candidate server addresses: a missing scheme means http, a missing
-/// port also tries OpenConnect's default 3000, and a trailing "/" or a pasted page path goes.
+/// What someone typed, as candidate server addresses. Without a scheme: a name that isn't
+/// LAN-only (a public domain or a `*.ts.net` name) tries https first; then http on
+/// OpenConnect's default port 3000 when no port was given, then plain http. A trailing "/" or a
+/// pasted page path goes.
 fn candidates(input: &str) -> Result<Vec<Url>, String> {
     let input = input.trim();
     if input.is_empty() {
@@ -123,12 +133,25 @@ fn candidates(input: &str) -> Result<Vec<Url>, String> {
     let url = server_root(&url);
 
     let mut list = vec![url.clone()];
-    if url.port().is_none() && !input.contains("://") {
+    if !input.contains("://") && url.port().is_none() {
         let mut alt = url.clone();
         let _ = alt.set_port(Some(DEFAULT_PORT));
         list.insert(0, alt);
+        if wants_https_first(&url) {
+            let mut secure = url.clone();
+            let _ = secure.set_scheme("https");
+            list.insert(0, secure);
+        }
     }
     Ok(list)
+}
+
+/// Dotted names that aren't LAN-only: public domains and Tailscale's `*.ts.net` names (which
+/// `tailscale serve` publishes over https). IP addresses and `.local` style names stay http-first.
+fn wants_https_first(url: &Url) -> bool {
+    let Some(url::Host::Domain(name)) = url.host() else { return false };
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    name.contains('.') && (name.ends_with(".ts.net") || !is_private_host(url))
 }
 
 fn server_root(url: &Url) -> Url {
@@ -211,10 +234,11 @@ fn probe(url: &Url) -> Result<ServerInfo, String> {
 
 /// Finds an OpenConnect server at the address typed into the picker.
 #[tauri::command]
-async fn check_server(url: String) -> Result<ServerInfo, String> {
+async fn check_server(checked: State<'_, Checked>, url: String) -> Result<ServerInfo, String> {
     #[cfg(debug_assertions)]
     eprintln!("[openconnect] check_server called");
-    tauri::async_runtime::spawn_blocking(move || {
+    *checked.0.lock().unwrap() = None;
+    let found = tauri::async_runtime::spawn_blocking(move || {
         let mut last = String::new();
         for candidate in candidates(&url)? {
             match probe(&candidate) {
@@ -225,7 +249,11 @@ async fn check_server(url: String) -> Result<ServerInfo, String> {
         Err(format!("Couldn't reach OpenConnect there: {last}"))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    if let Ok(url) = Url::parse(&found.url) {
+        *checked.0.lock().unwrap() = Some((url, found.safe));
+    }
+    Ok(found)
 }
 
 /// The saved server, for the picker to show when you come back to change it.
@@ -236,20 +264,34 @@ fn saved_server(current: State<Current>) -> Option<String> {
     current.get().map(|u| u.to_string())
 }
 
-/// Saves the server `check_server` found and opens it in the window.
+/// Saves the server `check_server` found and opens it in the window. `insecure` is the
+/// picker's "Connect anyway" for plain http outside this network and the tailnet.
 #[tauri::command]
-fn connect(app: AppHandle, current: State<Current>, url: String) -> Result<(), String> {
+fn connect(app: AppHandle, current: State<Current>, checked: State<Checked>, url: String, insecure: Option<bool>) -> Result<(), String> {
     #[cfg(debug_assertions)]
     eprintln!("[openconnect] connect called");
     let url = Url::parse(&url).map_err(|e| e.to_string())?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err("Use an http:// or https:// address".into());
-    }
-    let url = server_root(&url);
+    let url = may_connect(checked.0.lock().unwrap().as_ref(), &url, insecure.unwrap_or(false))?;
     store_saved(&app, &url)?;
     current.set(url.clone());
     let window = app.get_webview_window(MAIN).ok_or("The window is gone")?;
     window.navigate(url).map_err(|e| e.to_string())
+}
+
+/// The server to save, if `url` is the one `check_server` just found (and, when that wasn't
+/// safe, the person confirmed it).
+fn may_connect(checked: Option<&(Url, bool)>, url: &Url, insecure: bool) -> Result<Url, String> {
+    let url = server_root(url);
+    match checked {
+        Some((found, safe)) if *found == url => {
+            if *safe || insecure {
+                Ok(url)
+            } else {
+                Err("That server isn't encrypted: confirm with Connect anyway".into())
+            }
+        }
+        _ => Err("Check the server first".into()),
+    }
 }
 
 /// What the window may show: the picker, the chosen server (including its blob: URLs), or a
@@ -450,6 +492,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Current::default())
+        .manage(Checked::default())
         .invoke_handler(tauri::generate_handler![check_server, connect, saved_server])
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| {
@@ -478,6 +521,32 @@ mod tests {
         let list = candidates("nas.local").unwrap();
         assert_eq!(list[0].as_str(), "http://nas.local:3000/");
         assert_eq!(list[1].as_str(), "http://nas.local/");
+    }
+
+    #[test]
+    fn named_servers_try_https_first() {
+        let list = candidates("openconnect.tail1234.ts.net").unwrap();
+        let list: Vec<&str> = list.iter().map(|u| u.as_str()).collect();
+        assert_eq!(list, ["https://openconnect.tail1234.ts.net/", "http://openconnect.tail1234.ts.net:3000/", "http://openconnect.tail1234.ts.net/"]);
+        assert_eq!(candidates("openconnect.example.com").unwrap()[0].as_str(), "https://openconnect.example.com/");
+        // LAN-only names and IP addresses rarely have certificates: http first.
+        assert_eq!(candidates("192.168.1.20").unwrap()[0].as_str(), "http://192.168.1.20:3000/");
+        assert_eq!(candidates("openconnect.home.arpa").unwrap()[0].as_str(), "http://openconnect.home.arpa:3000/");
+        // A typed scheme is kept.
+        assert_eq!(candidates("http://openconnect.example.com").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn connect_takes_only_the_checked_server() {
+        let found = (u("https://oc.example.com/"), true);
+        assert_eq!(may_connect(Some(&found), &u("https://oc.example.com/"), false).unwrap().as_str(), "https://oc.example.com/");
+        assert_eq!(may_connect(Some(&found), &u("https://oc.example.com/settings"), false).unwrap().as_str(), "https://oc.example.com/");
+        assert!(may_connect(Some(&found), &u("https://evil.example/"), false).is_err());
+        assert!(may_connect(Some(&found), &u("http://oc.example.com/"), true).is_err());
+        assert!(may_connect(None, &u("https://oc.example.com/"), true).is_err());
+        let open = (u("http://oc.example.com/"), false);
+        assert!(may_connect(Some(&open), &u("http://oc.example.com/"), false).is_err());
+        assert!(may_connect(Some(&open), &u("http://oc.example.com/"), true).is_ok());
     }
 
     #[test]

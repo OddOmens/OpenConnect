@@ -44,7 +44,7 @@ form.addEventListener('submit', async (e) => {
   input.disabled = true;
   try {
     if (unsafeFound) {
-      await invoke('connect', { url: unsafeFound });
+      await invoke('connect', { url: unsafeFound, insecure: true });
       return;
     }
     show('Looking for OpenConnect…');

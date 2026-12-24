@@ -11,7 +11,8 @@
 // Every download is pinned and checked against its SHA-256 (Node's from nodejs.org's
 // SHASUMS256.txt), so a changed or tampered file stops the build. Nothing from the developer's
 // own setup goes in: no data/, keys/ or .env files (checked at the end).
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,7 +95,40 @@ function bundleDashboard() {
     throw new Error('.next/standalone is missing: run `npm ci && npm run build` in the repo root first');
   }
   const dest = path.join(out, 'dashboard');
-  copy(standalone, dest);
+  // .next/node_modules holds hashed aliases of the server's external packages
+  // (better-sqlite3-<hash> → ../../node_modules/better-sqlite3), as symlinks. Copied as real
+  // folders instead: links can dangle here (the target isn't always traced) and an app bundle
+  // is better off without them.
+  const aliases = path.join(standalone, '.next', 'node_modules');
+  fs.cpSync(standalone, dest, { recursive: true, dereference: true, filter: (src) => src !== aliases && !src.startsWith(aliases + path.sep) });
+  // Scoped ones sit a level down (@resvg/resvg-js-<hash>).
+  const copyAliases = (dir, into) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const from = path.join(dir, e.name);
+      const to = path.join(into, e.name);
+      if (e.isSymbolicLink()) {
+        const target = fs.readlinkSync(from).split('node_modules/').pop();
+        copy(path.join(repo, 'node_modules', target), to);
+      } else if (e.isDirectory()) {
+        copyAliases(from, to);
+      } else {
+        copy(from, to);
+      }
+    }
+  };
+  if (fs.existsSync(aliases)) copyAliases(aliases, path.join(dest, '.next', 'node_modules'));
+  // No link may be left anywhere in the dashboard: an app bundle carries real files.
+  const links = [];
+  const findLinks = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isSymbolicLink() && path.basename(dir) === '.bin') fs.rmSync(full); // command shims: unused here
+      else if (e.isSymbolicLink()) links.push(full);
+      else if (e.isDirectory()) findLinks(full);
+    }
+  };
+  findLinks(dest);
+  if (links.length) throw new Error(`symlinks left in the dashboard bundle:\n${links.join('\n')}`);
   copy(path.join(repo, '.next', 'static'), path.join(dest, '.next', 'static'));
   copy(path.join(repo, 'public'), path.join(dest, 'public'));
   // Native modules output tracing doesn't always pick up, copied explicitly like the Dockerfile.
@@ -197,6 +231,34 @@ function check() {
   if (personal.length) throw new Error(`personal or local files in the bundle:\n${personal.join('\n')}`);
 }
 
+/** Starts the bundled dashboard on a spare port with an empty data folder and waits for it to answer. */
+async function checkDashboardStarts() {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-bundle-check-'));
+  const port = 47390;
+  const child = spawn(path.join(out, 'node', 'node'), ['server.js'], {
+    cwd: path.join(out, 'dashboard'),
+    env: { PATH: '/usr/bin:/bin', HOME: os.homedir(), NODE_ENV: 'production', PORT: String(port), HOSTNAME: '127.0.0.1', DATA_DIR: data, DISABLE_SCHEDULER: '1', OPENCONNECT_DESKTOP_TOKEN: 'x'.repeat(64) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.on('data', (d) => (output += d));
+  child.stderr.on('data', (d) => (output += d));
+  try {
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`).catch(() => null);
+      if (res?.ok && (await res.json()).app === 'OpenConnect') {
+        log('the bundled dashboard starts and answers');
+        return;
+      }
+    }
+    throw new Error(`the bundled dashboard didn't answer within 60 s:\n${output.slice(-3000)}`);
+  } finally {
+    child.kill();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+}
+
 const started = Date.now();
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'licenses'), { recursive: true });
@@ -207,6 +269,7 @@ await bundleFfmpeg();
 pruneForeignBinaries();
 copy(path.join(repo, 'LICENSE'), path.join(out, 'licenses', 'OpenConnect.txt'));
 check();
+await checkDashboardStarts();
 fs.writeFileSync(path.join(out, 'bundle.json'), JSON.stringify({
   node: NODE_VERSION,
   version: JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version,

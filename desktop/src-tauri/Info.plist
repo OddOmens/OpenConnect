@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Merged by Tauri into the app's Info.plist.
+
+  NSAllowsArbitraryLoadsInWebContent: OpenConnect servers are self-hosted, often on plain http on
+  the local network or the tailnet (100.x addresses, *.ts.net, .lan names). Without this key macOS
+  App Transport Security blocks those pages in the window (error -1022), even after the picker
+  found the server. It covers the web view only; certificates are still checked for https, and the
+  app's own guard (src/lib.rs) keeps the window on the picker and the one server you chose, with a
+  "Connect anyway" warning for plain http across the internet. It is the only ATS key on purpose:
+  adding NSAllowsLocalNetworking would switch other keys off.
+
+  NSLocalNetworkUsageDescription: the text macOS shows when it asks to let OpenConnect reach a
+  server on your local network.
+-->
+<plist version="1.0">
+<dict>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>OpenConnect connects to your own OpenConnect server when it is on your local network.</string>
+</dict>
+</plist>

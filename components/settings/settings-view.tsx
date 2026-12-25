@@ -5,15 +5,16 @@ import { Bell, CheckCircle2, Info, KeyRound, LayoutDashboard, Loader2, Monitor, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { CHARTS, CURRENCIES, ChartId, NotifyConfig, RANGES, RangeId, SyncConfig, ThemeId, UiPrefs } from "@/lib/prefs"
-import { applyTheme } from "@/lib/theme"
+import { CHARTS, CURRENCIES, ChartId, NotifyConfig, RANGES, RangeId, SyncConfig, ThemeId, UI_SCALES, UiPrefs, UiScaleId } from "@/lib/prefs"
+import { applyTheme, applyUiScale } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SecuritySection } from "./security-section"
-import { AppNav } from "@/components/nav/app-nav"
+import { AppFrame } from "@/components/nav/app-frame"
 import { ApiTokensSection } from "./api-tokens-section"
 import { CustomizeSettings } from "./customize-settings"
 import { Panel, Row } from "./panel"
 import type { App } from "@/components/dashboard/app-selector"
+import type { RemovedApp } from "@/lib/queries"
 import { inputCls } from "@/components/ui/field"
 
 export interface ServerSettings {
@@ -35,9 +36,10 @@ const SECTIONS = {
 } as const
 type SectionKey = keyof typeof SECTIONS
 
-export function SettingsView({ initial, apps: initialApps, version }: { initial: ServerSettings; apps: App[]; version: string }) {
+export function SettingsView({ initial, apps: initialApps, removed: initialRemoved, version }: { initial: ServerSettings; apps: App[]; removed: RemovedApp[]; version: string }) {
   const [section, setSection] = React.useState<SectionKey>("general")
   const [apps, setApps] = React.useState(initialApps)
+  const [removed, setRemoved] = React.useState(initialRemoved)
 
   // One copy of the display prefs for General and Customize. Only changed fields are sent,
   // so nothing saved elsewhere (another tab, the marketing page) gets overwritten.
@@ -48,6 +50,7 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
   const updatePrefs = React.useCallback((patch: Partial<UiPrefs>) => {
     setPrefs((p) => ({ ...p, ...patch }))
     if (patch.theme) applyTheme(patch.theme)
+    if (patch.uiScale) applyUiScale(patch.uiScale)
     pending.current = { ...pending.current, ...patch }
     setSaved("saving")
     clearTimeout(timer.current)
@@ -61,10 +64,24 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
   }, [])
   const savedNote = saved && <span className="text-xs text-muted-foreground">{saved === "saving" ? "Saving…" : "Saved"}</span>
 
+  const reloadApps = async () => {
+    const res = await fetch("/api/apps").catch(() => null)
+    if (!res?.ok) return
+    const body = await res.json()
+    setApps(body.apps || [])
+    setRemoved(body.removed || [])
+  }
   const toggleApp = async (appleId: string) => {
     await fetch("/api/apps", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apple_id: appleId }) })
-    const res = await fetch("/api/apps").catch(() => null)
-    if (res?.ok) setApps((await res.json()).apps || [])
+    await reloadApps()
+  }
+  const removeApp = async (appleId: string) => {
+    await fetch(`/api/apps?apple_id=${encodeURIComponent(appleId)}`, { method: "DELETE" })
+    await reloadApps()
+  }
+  const restoreApp = async (appleId: string) => {
+    await fetch("/api/apps", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apple_id: appleId, restore: true }) })
+    await reloadApps()
   }
 
   // The open section lives in the URL hash, so links like /settings#security work.
@@ -83,16 +100,8 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppNav active="settings" />
-
-      {/* Lined up with the top bar, like the other pages; the Saved note shows here, once. */}
-      <div className="mx-auto flex max-w-(--breakpoint-2xl) items-center justify-between gap-4 px-4 pt-3 sm:px-6 md:pt-6 lg:px-8">
-        {/* On phones the top bar already says Settings. */}
-        <h1 className="hidden text-lg font-semibold tracking-tight md:block">Settings</h1>
-        {savedNote}
-      </div>
-      <div className="mx-auto max-w-(--breakpoint-2xl) gap-8 px-4 py-6 sm:px-6 md:grid md:grid-cols-[200px_minmax(0,48rem)] lg:px-8">
+    <AppFrame active="settings" title="Settings" actions={savedNote}>
+      <div className="gap-8 md:grid md:grid-cols-[180px_minmax(0,48rem)]">
         <nav aria-label="Settings sections" className="mb-6 flex gap-1 overflow-x-auto md:mb-0 md:flex-col">
           {(Object.keys(SECTIONS) as SectionKey[]).map((key) => {
             const { label, icon: Icon } = SECTIONS[key]
@@ -102,8 +111,8 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
                 onClick={() => open(key)}
                 aria-current={section === key ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors",
-                  section === key ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors [&>svg]:shrink-0",
+                  section === key ? "bg-card font-medium text-foreground shadow-xs ring-1 ring-border" : "text-foreground/80 hover:bg-accent hover:text-foreground [&>svg]:text-muted-foreground"
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -115,7 +124,7 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
 
         <main className="min-w-0 space-y-6">
           {section === "general" && <GeneralSettings prefs={prefs} update={updatePrefs} />}
-          {section === "customize" && <CustomizeSettings prefs={prefs} onPrefs={updatePrefs} apps={apps} onToggleApp={toggleApp} />}
+          {section === "customize" && <CustomizeSettings prefs={prefs} onPrefs={updatePrefs} apps={apps} onToggleApp={toggleApp} removed={removed} onRemoveApp={removeApp} onRestoreApp={restoreApp} />}
           {section === "connect" && <ConnectSettings initial={initial} />}
           {section === "sync" && <SyncSettings initial={initial.sync} />}
           {section === "notifications" && <NotifySettings initial={initial.notify} />}
@@ -132,7 +141,7 @@ export function SettingsView({ initial, apps: initialApps, version }: { initial:
           {section === "about" && <About version={version} />}
         </main>
       </div>
-    </div>
+    </AppFrame>
   )
 }
 
@@ -196,7 +205,7 @@ function ThemePreview({ id }: { id: ThemeId }) {
 function GeneralSettings({ prefs, update }: { prefs: UiPrefs; update: (p: Partial<UiPrefs>) => void }) {
   return (
     <>
-      <Panel title="Appearance" description="Light, dark, or whatever your device is set to.">
+      <Panel title="Appearance" description="Light, dark, or whatever your device is set to. On every page, the Studio included.">
         <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Theme">
           {THEMES.map(({ id, label, icon: Icon }) => (
             <button
@@ -217,6 +226,16 @@ function GeneralSettings({ prefs, update }: { prefs: UiPrefs; update: (p: Partia
             </button>
           ))}
         </div>
+        <Row label="Interface size" hint="Auto makes it bigger on a large screen with no display scaling.">
+          <select
+            value={String(prefs.uiScale)}
+            onChange={(e) => update({ uiScale: (e.target.value === "auto" ? "auto" : Number(e.target.value)) as UiScaleId })}
+            className={cn(inputCls, "w-auto")}
+            aria-label="Interface size"
+          >
+            {UI_SCALES.map((s) => <option key={String(s)} value={String(s)}>{s === "auto" ? "Auto" : `${Math.round(s * 100)}%`}</option>)}
+          </select>
+        </Row>
       </Panel>
 
       <Panel title="Dashboard defaults" description="What the dashboard shows when it opens.">
@@ -294,7 +313,7 @@ function ConnectSettings({ initial }: { initial: ServerSettings }) {
     <label className="block space-y-1.5 text-sm">
       <span className="flex items-center gap-2 font-medium">
         {label}
-        {fromEnv(k) && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">from environment</Badge>}
+        {fromEnv(k) && <Badge variant="secondary" className="px-1.5 py-0 text-2xs">from environment</Badge>}
       </span>
       <input
         value={creds[k]}
@@ -320,11 +339,11 @@ function ConnectSettings({ initial }: { initial: ServerSettings }) {
       footer={
         <>
           <Button size="sm" onClick={() => run("save")} disabled={!!busy}>
-            {busy === "save" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Save
           </Button>
           <Button size="sm" variant="outline" onClick={() => run("test")} disabled={!!busy}>
-            {busy === "test" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            {busy === "test" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Save & test connection
           </Button>
           {savedAt && !test && !error && <span className="text-xs text-muted-foreground">Saved</span>}
@@ -347,14 +366,14 @@ function ConnectSettings({ initial }: { initial: ServerSettings }) {
       <label className="block space-y-1.5 text-sm">
         <span className="flex items-center gap-2 font-medium">
           …or paste the .p8 contents
-          {hasKey && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">key stored</Badge>}
+          {hasKey && <Badge variant="secondary" className="px-1.5 py-0 text-2xs">key stored</Badge>}
         </span>
         <textarea
           value={creds.private_key}
           onChange={(e) => setCreds({ ...creds, private_key: e.target.value })}
           placeholder={"-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----"}
           rows={4}
-          className={cn(inputCls, "h-auto py-2 font-mono text-[11px]")}
+          className={cn(inputCls, "h-auto py-2 font-mono text-2xs")}
           autoComplete="off"
           spellCheck={false}
         />
@@ -389,7 +408,7 @@ function SyncSettings({ initial }: { initial: SyncConfig }) {
       footer={
         <>
           <Button size="sm" onClick={save} disabled={state === "saving"}>
-            {state === "saving" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            {state === "saving" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Save
           </Button>
           {state === "saved" && <span className="text-xs text-muted-foreground">Saved</span>}
@@ -490,7 +509,7 @@ function NotifySettings({ initial }: { initial: NotifyConfig }) {
   const ready = !!(notify.signalUrl && notify.signalNumber && notify.signalTo)
   const button = (what: "save" | "test" | "recap", label: string, variant?: "outline") => (
     <Button size="sm" variant={variant} onClick={() => run(what)} disabled={!!busy || (what !== "save" && !ready)}>
-      {busy === what && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+      {busy === what && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       {label}
     </Button>
   )

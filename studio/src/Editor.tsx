@@ -3,12 +3,13 @@ import type { App, AppSummary, CreativeId, DeviceId, Slide } from './shared/type
 import { applyPreset, deepMerge } from './shared/presets';
 import { DEVICES } from './shared/devices';
 import { api, CLIENT_ID } from './api';
-import { AppRail } from './components/AppRail';
+import { AppRail, type RailHost } from './components/AppRail';
 import { Topbar } from './components/Topbar';
 import { SetsBoard } from './components/SetsBoard';
 import { PRIMARY_SET, setList, setView } from './shared/sets';
 import { localize, localizeAppPatch, localizeSlidePatch } from './shared/locales';
 import { CreativesBoard } from './components/CreativesBoard';
+import type { CreativeFit } from './render/CreativeView';
 import { Inspector, type InspectorTab } from './components/Inspector';
 import { ExportDialog } from './components/ExportDialog';
 import { Welcome } from './components/Welcome';
@@ -42,7 +43,8 @@ const readParams = () => {
   };
 };
 
-export function Editor() {
+/** `host`: the page around the editor (OpenConnect) puts its own header, places and settings in the side panel. */
+export function Editor({ host }: { host?: RailHost } = {}) {
   const [apps, setApps] = useState<AppSummary[] | null>(null);
   const [appId, setAppId] = useState<string | null>(() => readParams().app ?? localStorage.getItem('appshot.app'));
   const [app, setApp] = useState<App | null>(null);
@@ -50,6 +52,8 @@ export function Editor() {
   const [selected, setSelected] = useState<string | null>(null);
   const [productPage, setProductPage] = useState(() => readParams().productPage);
   const [creative, setCreative] = useState<CreativeId | null>(null);
+  // What the Product page board measured on each drawn asset (text or screenshots outside the safe area).
+  const [creativeFits, setCreativeFits] = useState<Partial<Record<CreativeId, CreativeFit>>>({});
   // The screenshot set being edited; Slide and Style tabs work on it.
   const [activeSet, setActiveSet] = useState<string>(() => readParams().set);
   // The translation language being edited; null is the base language the slides are written in.
@@ -359,6 +363,7 @@ export function Editor() {
     <div className="shell" data-left={panels.left ? 'open' : 'closed'} data-right={panels.right && app ? 'open' : 'closed'}>
       {panels.left && (
       <AppRail
+        host={host}
         onClose={() => setPanels((p) => ({ ...p, left: false }))}
         ui={ui}
         apps={apps ?? []}
@@ -428,6 +433,9 @@ export function Editor() {
                   setCreative(id);
                   if (id) setTab('slide');
                 }}
+                actions={actions}
+                fits={creativeFits}
+                onFit={(id, fit) => setCreativeFits((f) => ({ ...f, [id]: fit }))}
               />
             ) : (
               <SetsBoard
@@ -455,6 +463,8 @@ export function Editor() {
             baseSlide={baseSlide}
             productPage={productPage}
             creative={creative}
+            baseCreatives={app && lang ? setView(app, setRef).creatives : null}
+            creativeFits={creativeFits}
             tab={tab}
             onTab={setTab}
             actions={actions}

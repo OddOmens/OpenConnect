@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Download, X } from 'lucide-react';
 import type { App, CreativeId, DeviceId } from '../shared/types';
 import { CREATIVE_IDS } from '../shared/types';
-import { CREATIVES } from '../shared/creatives';
+import { CREATIVES, creativeSize } from '../shared/creatives';
 import { setName } from '../shared/sets';
 import { DEVICES, exportSizes, slideInDevice } from '../shared/devices';
 import { api } from '../api';
@@ -88,7 +88,7 @@ export function ExportDialog({ app, device, onClose }: { app: App; device: Devic
               <strong>Product page</strong>
               <div className="export-sizes">
                 {CREATIVE_IDS.filter((c) => app.creatives[c].enabled).map((c) => {
-                  const [w, h] = CREATIVES[c].sizes[CREATIVES[c].defaultSize];
+                  const [w, h] = creativeSize(app, c).size;
                   return (
                     <label key={c} className="check">
                       <input

@@ -8,6 +8,7 @@ import type { App } from "./app-selector"
 import { APP_COLUMNS, AppColumn } from "@/lib/prefs"
 import { fmtDate, fmtMoney, fmtNumber, pctChange } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { fmtPct, ratio } from "./kpi-cards"
 
 type Totals = { first_time: number; redownloads: number; updates: number; iap: number; proceeds: number; impressions: number; page_views: number }
 type Metric = keyof Totals
@@ -43,17 +44,20 @@ export function AppsPanel({ data, apps, selectedAppId, onSelectApp, day, currenc
   const now = (id: string) => data?.current[id] ?? ZERO
   const before = (id: string) => data?.previous?.[id] ?? ZERO
   const change = (id: string) => (data?.previous ? pctChange(now(id).first_time, before(id).first_time) : null)
+  const conversion = (t: Totals) => ratio(t.first_time, t.page_views)
 
   const rows = sortRows(
     visibleApps,
-    (a) => (sort.key === "name" ? a.name : sort.key === "change" ? change(a.apple_id) : now(a.apple_id)[sort.key]),
+    (a) => (sort.key === "name" ? a.name : sort.key === "change" ? change(a.apple_id) : sort.key === "conversion" ? conversion(now(a.apple_id)) : now(a.apple_id)[sort.key]),
     sort.dir
   )
   const sum = (m: Metric, of: (id: string) => Totals) => visibleApps.reduce((n, a) => n + of(a.apple_id)[m], 0)
   const total = Object.fromEntries(METRICS.map((m) => [m, sum(m, now)])) as Totals
   const totalChange = data?.previous ? pctChange(total.first_time, sum("first_time", before)) : null
 
-  const value = (t: Totals, c: Metric) => (c === "proceeds" ? fmtMoney(t[c], currency) : fmtNumber(t[c]))
+  const value = (t: Totals, c: Metric | "conversion") =>
+    c === "conversion" ? fmtPct(conversion(t)) : c === "proceeds" ? fmtMoney(t[c], currency) : fmtNumber(t[c])
+  const zero = (t: Totals, c: AppColumn) => (c === "conversion" ? !conversion(t) : c !== "change" && !t[c])
   const Change = ({ pct, now, before }: { pct: number | null; now: number; before: number }) => {
     // A % change from 0 doesn't exist: show the increase itself instead.
     if (pct == null) return before === 0 && now > 0 ? <span className="text-emerald-600 dark:text-emerald-400">+{fmtNumber(now)}</span> : <span className="text-muted-foreground">—</span>
@@ -105,7 +109,7 @@ export function AppsPanel({ data, apps, selectedAppId, onSelectApp, day, currenc
                     </div>
                   </TableCell>
                   {cols.map((c) => (
-                    <TableCell key={c} className={cn("whitespace-nowrap text-right tabular-nums", c !== "change" && !t[c as Metric] && "text-muted-foreground")}>
+                    <TableCell key={c} className={cn("whitespace-nowrap text-right tabular-nums", zero(t, c) && "text-muted-foreground")}>
                       {c === "change" ? <Change pct={change(a.apple_id)} now={t.first_time} before={before(a.apple_id).first_time} /> : value(t, c)}
                     </TableCell>
                   ))}

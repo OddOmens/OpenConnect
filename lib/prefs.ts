@@ -1,8 +1,10 @@
 // Client-safe types and defaults for dashboard customization and sync options.
+import type { BadgeId, MilestoneId } from './milestones'
 
 export const SECTIONS = {
   kpis: 'Key Metrics',
   history: 'History',
+  funnel: 'Conversion',
   apps: 'Apps',
   forecast: 'Projections',
   map: 'World Map',
@@ -19,7 +21,7 @@ export const KPIS = {
   downloads: 'First-Time Downloads',
   redownloads: 'Redownloads',
   updates: 'Updates',
-  iap: 'In-App Purchases',
+  iap: 'In-App Purchases',  // units, subscription renewals included
   proceeds: 'Proceeds',
   impressions: 'Impressions',
   pageViews: 'Product Page Views',
@@ -29,8 +31,42 @@ export const KPIS = {
   countries: 'Storefronts Available',
   reach: 'Countries Reached',
   bestRank: 'Best Chart Rank',
+  // Worked out from the numbers above.
+  conversion: 'Page Conversion',
+  pageViewRate: 'Page View Rate',
+  // Apple's own "Conversion Rate" in App Analytics is downloads ÷ impressions.
+  impressionConversion: 'Conversion Rate',
+  proceedsPerDownload: 'Proceeds per Download',
+  purchasesPerDownload: 'Purchases per Download',
+  redownloadShare: 'Redownload Share',
+  downloadsPerDay: 'Downloads per Day',
+  proceedsPerDay: 'Proceeds per Day',
 } as const
 export type KpiId = keyof typeof KPIS
+
+/** The metrics in groups, for the pickers. */
+export const KPI_GROUPS: { label: string; ids: KpiId[] }[] = [
+  { label: 'Totals', ids: ['downloads', 'redownloads', 'updates', 'iap', 'proceeds', 'impressions', 'pageViews', 'activeSubs'] },
+  { label: 'Rates & averages', ids: ['conversion', 'pageViewRate', 'impressionConversion', 'proceedsPerDownload', 'purchasesPerDownload', 'redownloadShare', 'downloadsPerDay', 'proceedsPerDay'] },
+  { label: 'App Store', ids: ['rating', 'ratingCount', 'countries', 'reach', 'bestRank'] },
+]
+
+/** How each worked-out metric is calculated, for its tooltip. */
+export const KPI_FORMULAS: Partial<Record<KpiId, string>> = {
+  proceeds: 'Your net proceeds after Apple’s commission, converted at the latest exchange rates',
+  iap: 'In-app purchase units, subscription renewals included',
+  conversion: 'First-time downloads ÷ product page views. Downloads straight from search results skip the page, so this can pass 100%.',
+  pageViewRate: 'Product page views ÷ impressions',
+  impressionConversion: 'First-time downloads ÷ impressions (Apple’s Conversion Rate)',
+  proceedsPerDownload: 'All proceeds (renewals from earlier customers too) ÷ first-time downloads',
+  purchasesPerDownload: 'In-app purchase units, subscription renewals included ÷ first-time downloads',
+  redownloadShare: 'Redownloads ÷ all downloads (first-time and redownloads)',
+  downloadsPerDay: 'First-time downloads ÷ days Apple has reported in the range',
+  proceedsPerDay: 'Proceeds ÷ days Apple has reported in the range',
+}
+
+// Metrics added after a dashboard was set up start hidden, except these.
+const NEW_KPIS_SHOWN: KpiId[] = ['conversion', 'proceedsPerDownload']
 
 export const TERRITORY_COLUMNS = {
   first_time: 'First-Time',
@@ -52,6 +88,7 @@ export const APP_COLUMNS = {
   proceeds: 'Proceeds',
   impressions: 'Impressions',
   page_views: 'Page Views',
+  conversion: 'Page Conversion',    // first-time downloads ÷ page views
 } as const
 export type AppColumn = keyof typeof APP_COLUMNS
 
@@ -154,13 +191,42 @@ export const SHARE_STATS = {
   impressions: 'Impressions',
   pageViews: 'Product Page Views',
   redownloads: 'Redownloads',
-  iap: 'In-App Purchases',
+  iap: 'In-App Purchases',  // units, subscription renewals included
   bestRank: 'Best Chart Rank',
   storefronts: 'Storefronts',
   updates: 'Updates',
   reach: 'Countries Reached',
 } as const
 export type ShareStatId = keyof typeof SHARE_STATS
+
+// Stats Milestone: what the big number celebrates, and the tiles under it (any of them, in order).
+export const STATS_MILESTONES = {
+  downloads: 'First-time downloads',
+  ratings: 'Ratings',
+  rating: 'Average rating',
+  years: 'Years on the App Store',
+  apps: 'Apps (All Apps)',
+  countries: 'Countries reached',
+} as const
+export type StatsMilestoneId = keyof typeof STATS_MILESTONES
+export const STATS_TILES = {
+  rating: 'Average rating',
+  downloads: 'First-time downloads',
+  ratings: 'Ratings',
+  since: 'On the App Store since',
+  apps: 'Apps',
+  countries: 'Countries reached',
+} as const
+export type StatsTileId = keyof typeof STATS_TILES
+
+// Stats Rating: what sits under the big rating.
+export const RATING_PANELS = {
+  breakdown: 'Review breakdown',
+  storefronts: 'Top storefronts',
+  both: 'Breakdown + storefronts',
+  none: 'Nothing',
+} as const
+export type RatingPanelId = keyof typeof RATING_PANELS
 
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'NZD', 'INR', 'BRL', 'MXN'] as const
 
@@ -179,6 +245,11 @@ export type ShareHeroId = keyof typeof SHARE_HEROES
 // Marketing: promo cards for one app, built from its App Store listing.
 export const PROMO_TEMPLATES = {
   launch: 'Launch',
+  hook: 'Hook',
+  spotlight: 'Spotlight',
+  cascade: 'Cascade',
+  number: 'Big Number',
+  quote: 'Quote Hook',
   update: "What's New",
   screens: 'Screenshots',
   feature: 'Features',
@@ -189,16 +260,41 @@ export const PROMO_TEMPLATES = {
   rated: 'Top Rated',
   milestone: 'Milestone',
   download: 'Download',
+  bleed: 'Full Screen',
+  steps: 'How It Works',
+  versus: 'Versus',
+  notify: 'Notifications',
+  wall: 'Screen Wall',
+  offer: 'Price Tag',
 } as const
 export type PromoTemplateId = keyof typeof PROMO_TEMPLATES
 
 export const PROMO_STYLES = {
-  studio: 'Studio',
-  light: 'Light',
+  aura: 'Aura',
+  ink: 'Ink',
   gradient: 'Gradient',
   bold: 'Bold',
   glow: 'Glow',
+  light: 'Light',
+  studio: 'Studio',
 } as const
+
+// Headline type: Inter Heavy, or an editorial serif whose accent words are set in italic.
+export const PROMO_TYPES = {
+  sans: 'Sans',
+  serif: 'Serif',
+} as const
+export type PromoTypeId = keyof typeof PROMO_TYPES
+
+// The figures a promo card may show beside the rating (chips, laurels, the App Store page's strip,
+// the big number). Countries is off unless turned on.
+export const PROMO_NUMBERS = {
+  downloads: 'Downloads',
+  countries: 'Countries',
+  price: 'Price',
+} as const
+export type PromoNumberId = keyof typeof PROMO_NUMBERS
+export const DEFAULT_PROMO_NUMBERS: PromoNumberId[] = ['downloads', 'price']
 export type PromoStyleId = keyof typeof PROMO_STYLES
 
 export const PROMO_FORMATS = {
@@ -212,15 +308,22 @@ export type PromoFormatId = keyof typeof PROMO_FORMATS
 /** One promo card's own settings for one app; anything unset follows the toolbar (all cards). */
 export interface PromoCardSettings {
   style?: PromoStyleId
-  accent?: string
+  accent?: string              // #rrggbb, or 'auto' (the app icon's colour)
+  type?: PromoTypeId
   format?: PromoFormatId
   frameColor?: string
   showBadge?: boolean
   showRating?: boolean
+  numbers?: Partial<Record<PromoNumberId, boolean>> // each one on or off for this card; unset = all cards
   headline?: string
   tagline?: string
   cta?: string
   notes?: string
+  eyebrow?: string             // the small capitals line (NEW ON THE APP STORE, WHAT'S NEW, MILESTONE)
+  figure?: string              // the big number (Big Number, Milestone, Top Rated), e.g. "10K+"
+  figureLabel?: string         // the words under it (Milestone, Top Rated)
+  milestone?: MilestoneId      // Milestone: what it celebrates; Big Number / Top Rated: what the big figure shows
+  badges?: BadgeId[]           // the badges (laurels, chips, info strip), in order; unset = Rating + Numbers
   shots?: string[]             // this card's screenshots, in order
   quotes?: number[]            // Reviews: which reviews, the first in front
   reviewCount?: ReviewCount    // Reviews: one review, or three fanned out
@@ -240,9 +343,20 @@ export const PROMO_FRAMES = {
 } as const
 
 // How big the Marketing page draws its cards (S fits more on screen, L shows more detail).
+/** Which cards the Marketing grid shows: every card is for the picked app. */
+export const MARKETING_FILTERS = {
+  all: 'All',
+  promo: 'Promos',
+  stats: 'Stats',
+  animated: 'Animated',
+} as const
+export type MarketingFilterId = keyof typeof MARKETING_FILTERS
+
 export const CARD_SIZES = { s: 'S', m: 'M', l: 'L' } as const
 export type CardSizeId = keyof typeof CARD_SIZES
 
+// 'auto' takes the colour from the app's icon.
+export const AUTO_ACCENT = 'auto'
 export const PROMO_ACCENTS = ['#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#f59e0b', '#10b981', '#06b6d4'] as const
 
 // What an API token can open (Settings → Security → API tokens). Never the dashboard or settings.
@@ -255,14 +369,19 @@ export type TokenScope = keyof typeof TOKEN_SCOPES
 
 export type ThemeId = 'system' | 'light' | 'dark'
 
+/** Interface size on every page: the root font size everything hangs off. 'auto' is bigger only on a large screen drawn at 1:1. */
+export type UiScaleId = 'auto' | 1 | 1.25 | 1.5 | 1.75
+export const UI_SCALES: UiScaleId[] = ['auto', 1, 1.25, 1.5, 1.75]
+
 export interface UiPrefs {
   theme: ThemeId                 // 'system' follows the device's light/dark setting
+  uiScale: UiScaleId             // interface size, on every page and in the studio
   sectionOrder: SectionId[]
   hiddenSections: SectionId[]
   sectionWidths: Partial<Record<SectionId, SectionWidth>>   // missing = full width; two halves side by side share a row
   kpiOrder: KpiId[]
   kpiColumns: 3 | 4 | 5 | 6
-  sidebar: 'left' | 'right'
+  navCollapsed: boolean          // the side bar folded down to icons
   hiddenKpis: KpiId[]
   hiddenTerritoryColumns: TerritoryColumn[]
   hiddenAppColumns: AppColumn[]
@@ -290,35 +409,47 @@ export interface UiPrefs {
     hero: ShareHeroId            // the big number and its chart (Overview)
     stats: ShareStatId[]         // tiles to show, in this order
     showList: boolean            // Top Markets (one app) / Top Apps (All Apps)
+    milestone: {                 // the Milestone card
+      celebrate: StatsMilestoneId
+      tiles: StatsTileId[]       // in this order, up to 3
+      eyebrow: string            // '' = MILESTONE
+      label: string              // under the number; '' = what it counts
+    }
+    ratingPanel: RatingPanelId   // the Rating card, under the rating
+    ratingStorefronts: boolean   // "… · 12 storefronts" under the rating
+    reviewCountry: boolean       // the reviewer's country on the Review card
   }
   marketing: {
-    mode: 'stats' | 'promo'
-    app: string                  // apple_id of the app the promo cards are about ('' = the top app)
+    filter: MarketingFilterId    // which cards the grid shows
+    app: string                  // apple_id of the app the cards are about ('all' = All Apps: stats only; '' = the top app)
     style: PromoStyleId
-    accent: string               // #rrggbb
+    accent: string               // #rrggbb, or 'auto' (each app's icon colour)
+    type: PromoTypeId
     format: PromoFormatId
     showBadge: boolean           // "Download on the App Store" button
     showRating: boolean
+    numbers: PromoNumberId[]     // figures shown beside the rating (see PROMO_NUMBERS)
     frameColor: string           // iPhone frame, #rrggbb
     shots: Record<string, string[]> // picked screenshots per app, in order ("s:<studio slide>", "a:<App Store n>")
     // Text for every card of an app; empty means each template's own wording.
     copy: Record<string, { headline?: string; tagline?: string; cta?: string; notes?: string }>
     // Each card's own settings, per app and template (edited in the card's popup).
     cards: Record<string, Partial<Record<PromoTemplateId, PromoCardSettings>>>
-    optionsOpen: boolean         // the toolbar's option rows are shown (else folded away)
+    optionsOpen: boolean         // the settings panel beside the cards is shown (else folded away)
     cardSize: CardSizeId
   }
 }
 
 export const DEFAULT_PREFS: UiPrefs = {
   theme: 'dark',
+  uiScale: 'auto',
   sectionOrder: Object.keys(SECTIONS) as SectionId[],
   hiddenSections: [],
   sectionWidths: {},
   kpiOrder: Object.keys(KPIS) as KpiId[],
   kpiColumns: 4,
-  sidebar: 'left',
-  hiddenKpis: ['updates'],
+  navCollapsed: false,
+  hiddenKpis: ['updates', 'impressionConversion', 'purchasesPerDownload', 'redownloadShare', 'proceedsPerDay'],
   hiddenTerritoryColumns: [],
   hiddenAppColumns: ['updates'],
   hiddenStoreColumns: ['toppaid'],
@@ -340,17 +471,24 @@ export const DEFAULT_PREFS: UiPrefs = {
     range: '30d',
     template: 'overview',
     hero: 'first_time',
-    stats: Object.keys(SHARE_STATS) as ShareStatId[],
+    // Countries Reached and Storefronts are there to add, not on by default.
+    stats: (Object.keys(SHARE_STATS) as ShareStatId[]).filter((s) => s !== 'reach' && s !== 'storefronts'),
     showList: true,
+    milestone: { celebrate: 'downloads', tiles: ['rating', 'since'], eyebrow: '', label: '' },
+    ratingPanel: 'breakdown',
+    ratingStorefronts: false,
+    reviewCountry: false,
   },
   marketing: {
-    mode: 'stats',
+    filter: 'all',
     app: '',
-    style: 'gradient',
-    accent: PROMO_ACCENTS[0],
+    style: 'aura',
+    accent: AUTO_ACCENT,
+    type: 'sans',
     format: '4x5',
     showBadge: true,
     showRating: true,
+    numbers: DEFAULT_PROMO_NUMBERS,
     frameColor: '#2c2c30',
     shots: {},
     copy: {},
@@ -362,7 +500,18 @@ export const DEFAULT_PREFS: UiPrefs = {
 
 export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs {
   const p = { ...DEFAULT_PREFS, ...(saved || {}) }
+  if (!UI_SCALES.includes(p.uiScale)) p.uiScale = DEFAULT_PREFS.uiScale
   p.share = { ...DEFAULT_PREFS.share, ...(saved?.share || {}) }
+  // Saved before the card settings existed: the country tiles come off once (they can be added back).
+  if (saved?.share && !saved.share.milestone) p.share.stats = p.share.stats.filter((s) => s !== 'reach' && s !== 'storefronts')
+  const ms = p.share.milestone
+  p.share.milestone = {
+    celebrate: ms?.celebrate in STATS_MILESTONES ? ms.celebrate : DEFAULT_PREFS.share.milestone.celebrate,
+    tiles: Array.isArray(ms?.tiles) ? ms.tiles.filter((t) => t in STATS_TILES).slice(0, 3) : DEFAULT_PREFS.share.milestone.tiles,
+    eyebrow: typeof ms?.eyebrow === 'string' ? ms.eyebrow.slice(0, 40) : '',
+    label: typeof ms?.label === 'string' ? ms.label.slice(0, 60) : '',
+  }
+  if (!RATING_PANELS[p.share.ratingPanel]) p.share.ratingPanel = DEFAULT_PREFS.share.ratingPanel
   p.marketing = { ...DEFAULT_PREFS.marketing, ...(saved?.marketing || {}) }
   p.forecast = { ...DEFAULT_PREFS.forecast, ...(saved?.forecast || {}) }
   // Keep order valid if sections were added or removed since the prefs were saved.
@@ -376,13 +525,21 @@ export function mergePrefs(saved: Partial<UiPrefs> | null | undefined): UiPrefs 
   })
   p.sectionOrder = order
   const kpis = Object.keys(KPIS) as KpiId[]
+  if (saved?.kpiOrder) {
+    const added = kpis.filter((k) => !saved.kpiOrder!.includes(k) && !NEW_KPIS_SHOWN.includes(k) && !p.hiddenKpis.includes(k))
+    p.hiddenKpis = [...p.hiddenKpis, ...added]
+  }
   p.kpiOrder = [...p.kpiOrder.filter((k) => kpis.includes(k)), ...kpis.filter((k) => !p.kpiOrder.includes(k))]
   if (!SHARE_HEROES[p.share.hero]) p.share.hero = DEFAULT_PREFS.share.hero
   if (!SHARE_TEMPLATES[p.share.template]) p.share.template = DEFAULT_PREFS.share.template
   if (!PROMO_STYLES[p.marketing.style]) p.marketing.style = DEFAULT_PREFS.marketing.style
   if (!PROMO_FORMATS[p.marketing.format]) p.marketing.format = DEFAULT_PREFS.marketing.format
-  if (!/^#[0-9a-f]{6}$/i.test(p.marketing.accent)) p.marketing.accent = DEFAULT_PREFS.marketing.accent
+  if (!PROMO_TYPES[p.marketing.type]) p.marketing.type = DEFAULT_PREFS.marketing.type
+  if (p.marketing.accent !== AUTO_ACCENT && !/^#[0-9a-f]{6}$/i.test(p.marketing.accent)) p.marketing.accent = DEFAULT_PREFS.marketing.accent
   if (!/^#[0-9a-f]{6}$/i.test(p.marketing.frameColor)) p.marketing.frameColor = DEFAULT_PREFS.marketing.frameColor
+  p.marketing.numbers = Array.isArray(p.marketing.numbers) ? p.marketing.numbers.filter((n) => n in PROMO_NUMBERS) : DEFAULT_PROMO_NUMBERS
+  if (!MARKETING_FILTERS[p.marketing.filter]) p.marketing.filter = DEFAULT_PREFS.marketing.filter
+  delete (p.marketing as { mode?: unknown }).mode // was Stats cards / App promos, one or the other
   if (!CARD_SIZES[p.marketing.cardSize]) p.marketing.cardSize = DEFAULT_PREFS.marketing.cardSize
   // Loved By used to quote reviews: its picks move to the Reviews card, and it's the map alone now.
   p.marketing.cards = Object.fromEntries(Object.entries(p.marketing.cards).map(([app, cards]) => {

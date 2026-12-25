@@ -301,8 +301,7 @@ export function buildRecap(since: RecapState | null = getJson<RecapState>('notif
       if (m.down.length) lines.push(`Down: ${listed(m.down.map((p) => `#${p.old} → #${p.rank} ${at(p)}`), 3)}`);
       if (m.dropped.length) lines.push(`Left the top 100: ${listed(m.dropped.map((p) => `was #${p.rank} ${at(p)}`), 3)}`);
       if (m.now.length) {
-        const countries = new Set(m.now.map((p) => p.cc)).size;
-        lines.push(`Charting in ${countries} ${countries === 1 ? 'country' : 'countries'} (${m.now.length} ${m.now.length === 1 ? 'chart' : 'charts'}), best #${m.now[0].rank} ${at(m.now[0])}`);
+        lines.push(`In ${m.now.length} top 100 ${m.now.length === 1 ? 'chart' : 'charts'}, best #${m.now[0].rank} ${at(m.now[0])}`);
       }
     }
 

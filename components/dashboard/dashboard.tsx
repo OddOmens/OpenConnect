@@ -1,9 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
-import { AlertTriangle, SlidersHorizontal } from 'lucide-react'
-import { AppNav } from '@/components/nav/app-nav'
+import { Check, SlidersHorizontal } from 'lucide-react'
+import { AppFrame } from '@/components/nav/app-frame'
 import { AppSelector, App } from '@/components/dashboard/app-selector'
 import { KPICards, KPI_COLUMNS } from '@/components/dashboard/kpi-cards'
 import dynamic from 'next/dynamic'
@@ -15,14 +14,18 @@ import type { BreakdownData } from '@/components/dashboard/breakdowns'
 import type { ReachData } from '@/components/dashboard/reach-panel'
 import type { AppTotalsData } from '@/components/dashboard/apps-panel'
 import { DayBar } from '@/components/dashboard/day-bar'
+import { CustomizeBar, WidgetFrame } from '@/components/dashboard/customize-bar'
+import { useDragList } from '@/components/dashboard/drag'
 import { SyncStatusButton, useSyncStatus } from '@/components/dashboard/sync-status'
 import type { ServerSettings } from '@/components/settings/settings-view'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { CURRENCIES, DEFAULT_PREFS, RANGES, RangeId, SECTIONS, SectionId, UiPrefs, monthRangeLabel } from '@/lib/prefs'
-import { fmtDate } from '@/lib/format'
-import { addDays, dayRange, pacificToday, rangeDay } from '@/lib/dates'
+import { fmtDate, fmtNumber } from '@/lib/format'
+import { Callout } from '@/components/ui/callout'
+import { addDays, dayRange, daysBetween, pacificToday, rangeDay } from '@/lib/dates'
 import { selectCls } from '@/components/ui/field'
+import { cn } from '@/lib/utils'
 
 // Charts, the map and the tables are loaded after the first paint, in parallel, so the page
 // shows its numbers straight away instead of waiting for ~1 MB of chart and map code.
@@ -38,6 +41,7 @@ const Breakdowns = dynamic(() => import('@/components/dashboard/breakdowns').the
 const AppsPanel = dynamic(() => import('@/components/dashboard/apps-panel').then((m) => m.AppsPanel), { ssr: false, loading: panel(300) })
 const ReachPanel = dynamic(() => import('@/components/dashboard/reach-panel').then((m) => m.ReachPanel), { ssr: false, loading: panel(420) })
 const ForecastPanel = dynamic(() => import('@/components/dashboard/forecast-panel').then((m) => m.ForecastPanel), { ssr: false, loading: panel(520) })
+const FunnelPanel = dynamic(() => import('@/components/dashboard/funnel-panel').then((m) => m.FunnelPanel), { ssr: false, loading: panel(300) })
 const ReviewsPanel = dynamic(() => import('@/components/dashboard/reviews-panel').then((m) => m.ReviewsPanel), { ssr: false, loading: panel(360) })
 
 /** The range menu's "Pick a day…" entry; choosing it switches to a one-day range. */
@@ -49,7 +53,9 @@ export interface DashboardData {
   day: string | null
   /** First and last day Apple has sent a daily report for. */
   daily: { first: string | null; last: string | null }
-  totals: HistoryPoint & { proceeds: number }
+  /** First and last day with any sales data for the picked app(s), yearly and monthly rows included. */
+  bounds: { first: string | null; last: string | null }
+  totals: HistoryPoint & { proceeds: number; engagement_through?: string | null; first_time_engaged?: number; unconverted?: number }
   previous: (HistoryPoint & { proceeds: number }) | null
   history: HistoryPoint[]
   coarseHistory: CoarseHistory
@@ -183,6 +189,18 @@ export function Dashboard({ initial }: { initial: InitialData }) {
   }
 
   const hide = (id: SectionId) => updatePrefs({ hiddenSections: [...prefs.hiddenSections, id] })
+  const [editing, setEditing] = useState(false)
+
+  // Days in the range Apple has reported so far, for the per-day averages: a range running up
+  // to today counts only up to the latest daily report.
+  const reportedDays = (() => {
+    // All time has no range of its own: it runs from the first day with data to the last.
+    const start = dash?.range?.start ?? dash?.bounds?.first ?? undefined
+    const end = dash?.range?.end ?? dash?.bounds?.last ?? undefined
+    if (!start || !end) return 1
+    const last = dash?.daily?.last && dash.daily.last < end ? dash.daily.last : end
+    return Math.max(1, daysBetween(start, last < start ? start : last).length)
+  })()
 
   const permissionError = sync.status?.coverage.reports.find((r) => r.error > 0 && /HTTP 40[13]/.test(r.lastError || ''))
 
@@ -198,6 +216,7 @@ export function Dashboard({ initial }: { initial: InitialData }) {
             data={{
               totals: dash?.totals ?? null,
               previous: dash?.previous ?? null,
+              days: reportedDays,
               activeSubs: dash?.subscriptions.active?.total ?? null,
               engagementPending: !!dash?.engagementPending,
               store: store?.summary ?? null,
@@ -209,6 +228,9 @@ export function Dashboard({ initial }: { initial: InitialData }) {
             order={prefs.kpiOrder}
             columns={prefs.kpiColumns}
             onHide={(k) => updatePrefs({ hiddenKpis: [...prefs.hiddenKpis, k] })}
+            editing={editing}
+            onOrder={(kpiOrder) => updatePrefs({ kpiOrder })}
+            onShow={(k) => updatePrefs({ hiddenKpis: prefs.hiddenKpis.filter((x) => x !== k) })}
           />
         )
       case 'history':
@@ -221,6 +243,20 @@ export function Dashboard({ initial }: { initial: InitialData }) {
             onPrefs={updatePrefs}
             focusDay={dash?.day ?? null}
             onHide={() => hide('history')}
+          />
+        )
+      case 'funnel':
+        return (
+          <FunnelPanel
+            totals={dash?.totals ?? null}
+            previous={dash?.previous ?? null}
+            engagementPending={!!dash?.engagementPending}
+            apps={apps}
+            appTotals={dash?.apps ?? null}
+            selectedAppId={selectedAppId}
+            onSelectApp={setSelectedAppId}
+            currency={prefs.currency}
+            onHide={() => hide('funnel')}
           />
         )
       case 'apps':
@@ -306,6 +342,20 @@ export function Dashboard({ initial }: { initial: InitialData }) {
   }
 
   const visible = prefs.sectionOrder.filter((s) => !prefs.hiddenSections.includes(s))
+  // Moving among the visible sections; hidden ones keep their places in the order.
+  const reorder = (next: SectionId[]) => {
+    let i = 0
+    updatePrefs({ sectionOrder: prefs.sectionOrder.map((s) => (prefs.hiddenSections.includes(s) ? s : next[i++])) })
+  }
+  const sectionDrag = useDragList(visible, reorder)
+  const moveSection = (id: SectionId, delta: number) => {
+    const at = visible.indexOf(id)
+    const to = visible[at + delta]
+    if (!to) return
+    const next = [...visible]
+    ;[next[at], next[at + delta]] = [to, id]
+    reorder(next)
+  }
   // Pair adjacent half-width sections; a half-width section without a partner spans the full row.
   const spans = new Map<SectionId, 1 | 2>()
   for (let i = 0; i < visible.length; i++) {
@@ -318,88 +368,118 @@ export function Dashboard({ initial }: { initial: InitialData }) {
     } else if (!spans.has(s)) spans.set(s, 2)
   }
 
+  const appSelector = (variant: 'side' | 'inline') => (
+    <AppSelector variant={variant} apps={apps} selectedAppId={selectedAppId} onSelect={setSelectedAppId} onToggleVisibility={toggleApp} />
+  )
+  const selectedApp = apps.find((a) => a.apple_id === selectedAppId)
+
   return (
-    <div className="min-h-screen bg-background">
-      <AppNav
-        active="dashboard"
-        actions={
-          <>
-            {dash?.range.start && !day && (
-              <span className="hidden text-xs text-muted-foreground xl:inline">
-                {fmtDate(dash.range.start)} – {fmtDate(dash.range.end)}
-              </span>
+    <AppFrame
+      active="dashboard"
+      title={selectedApp ? `Dashboard · ${selectedApp.name.split(':')[0]}` : 'Dashboard'}
+      description={
+        dash?.range.start && !day ? `${selectedApp ? '' : 'All apps · '}${fmtDate(dash.range.start)} – ${fmtDate(dash.range.end)}` : selectedApp ? undefined : 'All apps'
+      }
+      sidebar={appSelector('side')}
+      actions={
+        <>
+          <select value={prefs.range} onChange={(e) => pickRange(e.target.value)} className={selectCls} aria-label="Date range">
+            {(Object.keys(RANGES) as RangeId[]).map((r) => <option key={r} value={r}>{RANGES[r]}</option>)}
+            {prefs.range.startsWith('d:') && day ? (
+              <option value={prefs.range}>{fmtDate(day)}</option>
+            ) : (
+              <option value={PICK_DAY}>Pick a day…</option>
             )}
-            <select value={prefs.range} onChange={(e) => pickRange(e.target.value)} className={selectCls} aria-label="Date range">
-              {(Object.keys(RANGES) as RangeId[]).map((r) => <option key={r} value={r}>{RANGES[r]}</option>)}
-              {prefs.range.startsWith('d:') && day ? (
-                <option value={prefs.range}>{fmtDate(day)}</option>
-              ) : (
-                <option value={PICK_DAY}>Pick a day…</option>
-              )}
-              {months.length > 0 && (
-                <optgroup label="Month">
-                  {months.map((m) => <option key={m} value={`m:${m}`}>{monthRangeLabel(m)}</option>)}
-                </optgroup>
-              )}
-            </select>
-            <select value={prefs.currency} onChange={(e) => updatePrefs({ currency: e.target.value })} className={`${selectCls} hidden sm:block`} aria-label="Currency">
-              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <SyncStatusButton sync={sync} />
-            <Button asChild variant="ghost" size="sm" className="h-9 w-9 p-0" title="Customize the dashboard">
-              <Link href="/settings#customize" aria-label="Customize the dashboard">
-                <SlidersHorizontal className="h-4 w-4 text-muted-foreground" />
-              </Link>
-            </Button>
-          </>
-        }
-      />
+            {months.length > 0 && (
+              <optgroup label="Month">
+                {months.map((m) => <option key={m} value={`m:${m}`}>{monthRangeLabel(m)}</option>)}
+              </optgroup>
+            )}
+          </select>
+          <select value={prefs.currency} onChange={(e) => updatePrefs({ currency: e.target.value })} className={`${selectCls} hidden sm:block`} aria-label="Currency">
+            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <SyncStatusButton sync={sync} />
+          <Button variant={editing ? 'default' : 'outline'} onClick={() => setEditing((e) => !e)} aria-pressed={editing} title="Choose, move and size the dashboard’s sections and metrics">
+            {editing ? <Check className="h-4 w-4" /> : <SlidersHorizontal className="h-4 w-4" />}
+            <span className="hidden sm:inline">{editing ? 'Done' : 'Customize'}</span>
+          </Button>
+        </>
+      }
+    >
+      <div className="mb-6 md:hidden">{appSelector('inline')}</div>
+      <main className="min-w-0 space-y-6">
+        {day && <DayBar ref={dayInput} day={day} daily={dash?.daily ?? null} onDay={(d) => updatePrefs({ range: dayRange(d) as UiPrefs['range'] })} />}
 
-      <div
-        className={`mx-auto max-w-(--breakpoint-2xl) gap-6 px-4 py-6 sm:px-6 lg:grid lg:px-8 ${
-          prefs.sidebar === 'right' ? 'lg:grid-cols-[minmax(0,1fr)_240px]' : 'lg:grid-cols-[240px_minmax(0,1fr)]'
-        }`}
-      >
-        <aside className={`mb-6 lg:mb-0 ${prefs.sidebar === 'right' ? 'lg:order-2' : ''}`}>
-          <div className="lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:overflow-y-auto">
-            <AppSelector apps={apps} selectedAppId={selectedAppId} onSelect={setSelectedAppId} onToggleVisibility={toggleApp} />
-          </div>
-        </aside>
+        {permissionError && (
+          <Callout title="Sales data can't be downloaded with this API key">
+            Apple says: “{permissionError.lastError?.split(' (HTTP')[0]}”. Create a Team Key with the <b>Sales</b> role in App Store Connect →
+            Users and Access → Integrations, enter it in Settings, then sync again. Ratings, rankings and reviews work without it.
+          </Callout>
+        )}
+        {dash?.coarseHistory?.uncounted && !day && (
+          <Callout tone="info" title={`${fmtDate(dash.coarseHistory.uncounted.start, { month: 'short', day: 'numeric', year: 'numeric' })} – ${fmtDate(dash.coarseHistory.uncounted.end, { month: 'short', day: 'numeric', year: 'numeric' })} isn't counted`}>
+            Apple keeps those days only inside a monthly or yearly total, which can&apos;t be split at the start of this range.
+            Pick that month, or All time, to include them.
+          </Callout>
+        )}
+        {!!dash?.totals?.unconverted && (
+          <Callout title="Some proceeds are left out">
+            {fmtNumber(dash.totals.unconverted)} sales rows are in a currency without an exchange rate yet, so they aren&apos;t in Proceeds.
+            Rates come with the next sync.
+          </Callout>
+        )}
 
-        <main className="min-w-0 space-y-6">
-          {day && <DayBar ref={dayInput} day={day} daily={dash?.daily ?? null} onDay={(d) => updatePrefs({ range: dayRange(d) as UiPrefs['range'] })} />}
+        {editing && (
+          <CustomizeBar
+            prefs={prefs}
+            onPrefs={updatePrefs}
+            onReset={() =>
+              // Only the layout; theme, defaults and marketing choices stay.
+              updatePrefs({
+                sectionOrder: DEFAULT_PREFS.sectionOrder, hiddenSections: DEFAULT_PREFS.hiddenSections, sectionWidths: DEFAULT_PREFS.sectionWidths,
+                kpiOrder: DEFAULT_PREFS.kpiOrder, hiddenKpis: DEFAULT_PREFS.hiddenKpis, kpiColumns: DEFAULT_PREFS.kpiColumns,
+              })
+            }
+            onDone={() => setEditing(false)}
+          />
+        )}
 
-          {permissionError && (
-            <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-              <div>
-                <div className="font-medium">Sales data can&apos;t be downloaded with this API key</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  Apple says: “{permissionError.lastError?.split(' (HTTP')[0]}”. Create a Team Key with the <b>Sales</b> role in App Store Connect →
-                  Users and Access → Integrations, enter it in Settings, then sync again. Ratings, rankings and reviews work without it.
-                </div>
+        <div className="grid gap-6 xl:grid-cols-2">
+          {visible.map((id, i) => {
+            const { className, ...target } = sectionDrag.target(id)
+            return (
+              <div key={id} {...(editing ? target : {})} className={cn(spans.get(id) === 1 ? 'min-w-0' : 'min-w-0 xl:col-span-2', editing && cn('rounded-xl', className))}>
+                {editing ? (
+                  <WidgetFrame
+                    id={id}
+                    index={i}
+                    count={visible.length}
+                    width={prefs.sectionWidths[id] ?? 'full'}
+                    onWidth={(w) => updatePrefs({ sectionWidths: { ...prefs.sectionWidths, [id]: w } })}
+                    onMove={(d) => moveSection(id, d)}
+                    onHide={() => hide(id)}
+                    handle={sectionDrag.handle(id)}
+                  >
+                    {renderSection(id)}
+                  </WidgetFrame>
+                ) : (
+                  renderSection(id)
+                )}
               </div>
-            </div>
-          )}
+            )
+          })}
+        </div>
 
-          <div className="grid gap-6 xl:grid-cols-2">
-            {visible.map((id) => (
-              <div key={id} className={spans.get(id) === 1 ? 'min-w-0' : 'min-w-0 xl:col-span-2'}>
-                {renderSection(id)}
-              </div>
-            ))}
-          </div>
-
-          {prefs.hiddenSections.length > 0 && (
-            <p className="text-center text-xs text-muted-foreground">
-              Hidden: {prefs.hiddenSections.map((s) => SECTIONS[s]).join(', ')} ·{' '}
-              <button className="underline underline-offset-2 hover:text-foreground" onClick={() => updatePrefs({ hiddenSections: [] })}>
-                Show all
-              </button>
-            </p>
-          )}
-        </main>
-      </div>
-    </div>
+        {prefs.hiddenSections.length > 0 && !editing && (
+          <p className="text-center text-xs text-muted-foreground">
+            Hidden: {prefs.hiddenSections.map((s) => SECTIONS[s]).join(', ')} ·{' '}
+            <button className="underline underline-offset-2 hover:text-foreground" onClick={() => updatePrefs({ hiddenSections: [] })}>
+              Show all
+            </button>
+          </p>
+        )}
+      </main>
+    </AppFrame>
   )
 }

@@ -9,9 +9,12 @@ import fs from 'fs';
 import type { App as StudioApp } from '@studio/shared/types';
 import * as studio from '@studio-server/store';
 import { listApps } from './queries';
-import { defaultCopy, defaultHighlight, listing, promoData } from './marketing';
+import { milestoneFacts } from './share-render/promo';
+import { defaultCopy, defaultHighlight, featureList, listing, noteBullets, promoData } from './marketing';
+import type { PostFacts } from './post-copy';
+import { iconAccent } from './share-render/backdrop';
 import { PROMO_TEMPLATES, type PromoTemplateId } from './prefs';
-import { inlineImage, shrinkImage } from './share-render/kit';
+import { inlineImage, inlineLargeIcon, shrinkImage } from './share-render/kit';
 import { readCached, writeCached } from './disk-cache';
 import { RENDER_VERSION } from './share-render/version';
 import { shareDataVersion } from './share';
@@ -106,7 +109,30 @@ export async function promoInfo(appleId: string) {
   const copy = Object.fromEntries((Object.keys(PROMO_TEMPLATES) as PromoTemplateId[]).map((t) => [t, defaultCopy(t, data)]));
   const quotes = data.quotes.map((q, index) => ({ index, body: q.body, reviewer: q.reviewer, rating: q.rating }));
   // Review Highlight picks from all of them; `defaultReview` is the one it shows until then.
-  return { ...screens, copy, quotes, reviews: data.reviews, defaultReview: defaultHighlight(data.reviews)?.id ?? null, version: await promoVersion(appleId) };
+  const best = defaultHighlight(data.reviews);
+  // What the post kit (lib/post-copy) writes captions from.
+  const dl = data.downloads >= 100 ? (() => {
+    const pow = 10 ** (Math.floor(Math.log10(data.downloads)) - 1);
+    return `${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(Math.floor(data.downloads / pow) * pow)}+`;
+  })() : null;
+  const facts: PostFacts = {
+    name: data.name,
+    storeUrl: data.listing?.storeUrl ?? null,
+    price: data.listing?.price || null,
+    genre: data.listing?.genre ?? null,
+    rating: data.rating,
+    ratingCount: data.ratingCount,
+    downloads: dl,
+    countries: data.countries,
+    version: data.listing?.version ?? null,
+    notes: noteBullets(data.listing?.releaseNotes ?? '', 4),
+    features: featureList(data.listing?.description ?? '', 4),
+    quote: best ? { body: best.body, reviewer: best.reviewer } : null,
+    milestone: milestoneFacts(data),
+  };
+  // The "Match icon" accent's colour, for the page's swatches.
+  const iconAccentColor = iconAccent(await inlineLargeIcon(data.icon));
+  return { ...screens, copy, quotes, reviews: data.reviews, defaultReview: best?.id ?? null, facts, iconAccent: iconAccentColor, version: await promoVersion(appleId) };
 }
 
 /**

@@ -372,6 +372,16 @@ function initDb(): Database.Database {
       message TEXT,
       report TEXT
     );
+
+    -- Apps removed in Settings, with everything stored about them. Syncs skip these ids
+    -- (and sales rows of their in-app purchases, matched by the app's SKU) until restored.
+    CREATE TABLE IF NOT EXISTS removed_apps (
+      apple_id TEXT PRIMARY KEY,
+      name TEXT,
+      sku TEXT,
+      icon_url TEXT,
+      removed_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Columns added to tables that may already exist from an older install.

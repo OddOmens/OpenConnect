@@ -29,7 +29,7 @@ export function studioPublicBase(request: Request): string {
 }
 
 // Hop-by-hop headers, and credentials meant for the dashboard, never go to the render container.
-const DROP_REQUEST = ['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'cookie', 'authorization', 'content-length'];
+const DROP_REQUEST = ['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'cookie', 'authorization', 'content-length', 'x-openconnect-studio-key'];
 // fetch() has already decoded the body, so its encoding and length no longer apply.
 const DROP_RESPONSE = ['connection', 'keep-alive', 'transfer-encoding', 'content-encoding', 'content-length', 'set-cookie'];
 
@@ -46,6 +46,8 @@ export async function toRenderer(request: Request): Promise<Response> {
   });
   headers.set('x-forwarded-host', request.headers.get('x-forwarded-host') || request.headers.get('host') || url.host);
   headers.set('x-forwarded-proto', request.headers.get('x-forwarded-proto') || url.protocol.replace(':', ''));
+  // The Mac app's renderer only answers requests with its key (studio/server/index.ts).
+  if (process.env.OPENCONNECT_STUDIO_KEY) headers.set('x-openconnect-studio-key', process.env.OPENCONNECT_STUDIO_KEY);
 
   const hasBody = !['GET', 'HEAD'].includes(request.method);
   let res: Response;

@@ -437,7 +437,7 @@ async function estimatePopularity(keyword: string, country: string): Promise<Pop
   const position = new Map<number, number>();
   const at = async (n: number) => {
     if (!position.has(n)) {
-      const hints = await searchHints(letters.slice(0, n).join(''), country);
+      const hints = await searchHints(letters.slice(0, n).join(''), country, true);
       position.set(n, hints.findIndex((h) => normalizeKeyword(h) === keyword));
     }
     return position.get(n)!;
@@ -769,7 +769,7 @@ function versionChanges(appId: string): { date: string; version: string; items: 
           items.push({ ...base, field: 'locale', old: null, new: locale });
           return;
         }
-        const norm = (k: string) => (k || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).join(',');
+        const norm = (k: string) => splitKeywords(k || '').map((x) => x.trim().toLowerCase()).filter(Boolean).join(',');
         if (norm(p.keywords) !== norm(t.keywords)) items.push({ ...base, field: 'keywords', old: p.keywords, new: t.keywords });
         const prose = (d: string) => (d || '').replace(/\s+/g, ' ').trim(); // line-break and spacing edits aren't rewrites
         if (prose(p.description) !== prose(t.description)) items.push({ ...base, field: 'description', old: p.description, new: t.description });
@@ -954,7 +954,7 @@ function keywordIdeas(appId: string, rows: KeywordRow[], indexed: Set<string>): 
   const tracked = new Set(rows.flatMap((r) => words(r.keyword)));
   const counts = new Map<string, { count: number; apps: Set<string> }>();
   for (const r of rows) {
-    for (const hit of r.top) {
+    for (const hit of r.top.slice(0, 10)) {
       if (hit.id === appId) continue;
       // The part before ":" or "-" is usually the brand.
       const parts = hit.name.split(/\s[:\-–—|]\s|:\s/);
@@ -973,7 +973,8 @@ function keywordIdeas(appId: string, rows: KeywordRow[], indexed: Set<string>): 
     .filter(([, c]) => c.apps.size >= 2)
     .sort((a, b) => b[1].apps.size - a[1].apps.size || b[1].count - a[1].count)
     .slice(0, 24)
-    .map(([word, c]) => ({ word, count: c.count, apps: [...c.apps].slice(0, 4) }));
+    // `count`: how many different competitors use the word (the list of names is cut to four).
+    .map(([word, c]) => ({ word, count: c.apps.size, apps: [...c.apps].slice(0, 4) }));
 }
 
 /** Latest rank per tracked keyword: { country, keyword, rank, source }. */
@@ -1090,7 +1091,7 @@ export function asoOverview(appId: string, country: string, days: number): AsoOv
   const locales = searched.map((l) => l.locale);
   const countryLocale = localeForCountry(country, locales, app.primary_locale);
   const listingForCountry = searched.find((l) => l.locale === countryLocale);
-  const indexed = new Set(listingForCountry ? [...words(listingForCountry.name), ...words(listingForCountry.subtitle), ...listingForCountry.keywords.split(',').flatMap(words)] : []);
+  const indexed = new Set(listingForCountry ? [...words(listingForCountry.name), ...words(listingForCountry.subtitle), ...splitKeywords(listingForCountry.keywords).flatMap(words)] : []);
   const langs = new Set(locales.map(lang));
 
   const keywords = keywordRows(appId, country);

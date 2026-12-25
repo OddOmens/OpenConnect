@@ -2,6 +2,7 @@
 
 import type { PromoTemplateId } from '@/lib/prefs'
 import type { HighlightReview } from '@/lib/marketing'
+import type { PostFacts } from '@/lib/post-copy'
 import { cn } from '@/lib/utils'
 
 /** What the Marketing page knows about one app's promo cards (from /api/marketing/promo). */
@@ -13,6 +14,8 @@ export interface PromoScreens {
   quotes: { index: number; body: string; reviewer: string; rating: number }[]
   reviews: HighlightReview[] // every written review, newest first (Review Highlight)
   defaultReview: string | null
+  facts: PostFacts           // what the post kit writes captions from
+  iconAccent: string         // the 'auto' accent: the app icon's colour
   version: string // goes in the cards' URLs, so the browser can keep them
 }
 
@@ -34,7 +37,7 @@ export function ScreenThumb({ shot, order, frame, onClick }: { shot: PromoScreen
       </span>
       <span className="absolute left-1/2 top-[5px] h-[3px] w-[13px] -translate-x-1/2 rounded-full bg-black" />
       {on && (
-        <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+        <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground">
           {order}
         </span>
       )}

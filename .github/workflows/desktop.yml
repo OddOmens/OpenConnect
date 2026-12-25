@@ -1,0 +1,238 @@
+name: Desktop
+
+# Builds OpenConnect for Mac (desktop/) as a DMG for Apple silicon. The app runs OpenConnect
+# itself (bundled Node, dashboard, studio renderer with headless Chromium, ffmpeg; see
+# desktop/scripts/prepare-bundle.mjs) or connects to a server. The DMG is installed on the runner
+# and smoke-tested: the app starts, OpenConnect answers on this Mac, the studio renderer refuses
+# requests without its key, and everything stops with the app.
+#
+# The DMG is kept as a workflow artifact on every run. A `desktop-v*` tag also publishes it as a
+# GitHub Release of its own, apart from the server's v* releases.
+#
+# With the Apple secrets set (APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_API_ISSUER,
+# APPLE_API_KEY_ID, APPLE_API_KEY_P8: see desktop/RELEASING.md) the app is signed with the
+# Developer ID and notarized; without them it is signed ad hoc, and macOS asks before the first
+# open (right-click → Open, or System Settings → Privacy & Security → Open Anyway).
+
+on:
+  push:
+    tags: ['desktop-v*']
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  mac:
+    name: macOS DMG (Apple silicon)
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && 'yes' || '' }}
+      HAS_NOTARY_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' && 'yes' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node 24: the bundle ships Node 24, and the native modules are built for it here.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            studio/package-lock.json
+            desktop/package-lock.json
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+            desktop/.download-cache
+          key: desktop-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock', 'desktop/scripts/prepare-bundle.mjs') }}
+          restore-keys: desktop-${{ runner.os }}-
+
+      - name: Build the dashboard
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm ci && npm run build
+
+      - name: Bundle Node, the dashboard, the studio renderer and ffmpeg
+        timeout-minutes: 30
+        run: node desktop/scripts/prepare-bundle.mjs
+
+      - name: Tests
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+
+      - name: Import the Developer ID certificate (when set up)
+        if: env.HAS_APPLE_CERT == 'yes'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          if [ -z "$IDENTITY" ]; then
+            echo "::error::APPLE_CERTIFICATE is not a Developer ID Application certificate."
+            exit 1
+          fi
+          echo "SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Sign the bundled programs (when set up)
+        if: env.HAS_APPLE_CERT == 'yes'
+        # Notarization needs every program and library inside the app signed with the Developer ID
+        # and the hardened runtime, whatever its name or extension (npm packages ship binaries as
+        # .node, .dylib, .bare and more), so every Mach-O file is found by its contents. Node and
+        # the headless Chromium also need JIT (node.entitlements).
+        run: |
+          # A universal binary gets one extra "(for architecture …)" line per architecture: skipped.
+          find desktop/bundle -type f -print0 | xargs -0 file --no-pad -F '|' | grep 'Mach-O' | grep -v ' (for architecture ' | cut -d'|' -f1 | sort -u > "$RUNNER_TEMP/macho.txt"
+          echo "Signing $(wc -l < "$RUNNER_TEMP/macho.txt") Mach-O files"
+          while IFS= read -r f; do
+            case "$(basename "$f")" in
+              node|chrome-headless-shell)
+                codesign --force --timestamp --options runtime --entitlements desktop/src-tauri/node.entitlements --sign "$SIGNING_IDENTITY" "$f" ;;
+              *)
+                codesign --force --timestamp --options runtime --sign "$SIGNING_IDENTITY" "$f" ;;
+            esac
+          done < "$RUNNER_TEMP/macho.txt"
+
+      - name: Build the DMG
+        working-directory: desktop
+        env:
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        # Tauri signs and notarizes when its APPLE_* variables are set, even to empty strings,
+        # so they're only exported when the secrets exist.
+        run: |
+          if [ -n "$SIGNING_IDENTITY" ]; then export APPLE_SIGNING_IDENTITY="$SIGNING_IDENTITY"; fi
+          if [ -n "$SIGNING_IDENTITY" ] && [ -n "$NOTARY_ISSUER" ] && [ -n "$NOTARY_KEY_ID" ] && [ -n "$NOTARY_KEY_P8" ]; then
+            KEY_FILE="$RUNNER_TEMP/AuthKey_$NOTARY_KEY_ID.p8"
+            printf '%s\n' "$NOTARY_KEY_P8" > "$KEY_FILE"
+            export APPLE_API_ISSUER="$NOTARY_ISSUER" APPLE_API_KEY="$NOTARY_KEY_ID" APPLE_API_KEY_PATH="$KEY_FILE"
+          fi
+          npm ci
+          # hdiutil on hosted Mac runners sometimes fails with "Resource busy" while making the
+          # DMG. The app itself is built and notarized by then, so only the DMG is retried.
+          if ! npx tauri build --bundles app,dmg; then
+            for attempt in 2 3; do
+              echo "::warning::Making the DMG failed; trying again ($attempt of 3)"
+              sleep 30
+              if npx tauri bundle --bundles dmg; then break; fi
+              [ "$attempt" = 3 ] && exit 1
+            done
+          fi
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p ../dist
+          cp src-tauri/target/release/bundle/dmg/*.dmg "../dist/OpenConnect-$VERSION-macOS.dmg"
+          cp "../dist/OpenConnect-$VERSION-macOS.dmg" ../dist/OpenConnect-macOS.dmg
+          (cd ../dist && shasum -a 256 *.dmg > OpenConnect-macOS-SHA256SUMS.txt)
+
+      - name: Install it and run the smoke test
+        timeout-minutes: 15
+        run: |
+          DMG=dist/OpenConnect-macOS.dmg
+          MOUNT=$(hdiutil attach -nobrowse -readonly "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}')
+          cp -R "$MOUNT/OpenConnect.app" /Applications/
+          hdiutil detach "$MOUNT"
+          APP=/Applications/OpenConnect.app
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          lipo -archs "$APP"/Contents/MacOS/*
+          du -sh "$APP" "$DMG"
+          # desktop/src-tauri/Info.plist made it in: without it, plain-http servers on the LAN or
+          # tailnet are blocked in the window by App Transport Security.
+          PLIST="$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' "$PLIST" | grep -qx true
+          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$PLIST"
+          if [ "$HAS_APPLE_CERT" = yes ] && [ "$HAS_NOTARY_KEY" = yes ]; then
+            spctl --assess --type execute --verbose=4 "$APP"
+            xcrun stapler validate "$APP"
+          fi
+
+          # A first launch runs OpenConnect on this Mac.
+          "$APP"/Contents/MacOS/* & PID=$!
+          LOGS="$HOME/Library/Logs/com.oddomens.openconnect"
+          for i in $(seq 120); do
+            curl -fsS http://127.0.0.1:47380/api/health 2>/dev/null | grep -q '"app":"OpenConnect"' && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:47380/api/health
+          echo
+          # Signed out, pages go to sign-in; a wrong launch secret gets nothing more.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47380/)" = 307
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:47380/api/auth/desktop?t=wrong')" = http://127.0.0.1:47380/login
+          # The studio renderer is up and refuses requests without the app's key.
+          for i in $(seq 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47381/studio/api/health || true)
+            [ "$code" = 403 ] && break
+            sleep 2
+          done
+          test "$code" = 403
+          # Nothing listens beyond this Mac.
+          ! lsof -nP -iTCP -sTCP:LISTEN | grep -E ':4738[01]' | grep -v '127.0.0.1'
+          # Data is private to this account.
+          stat -f '%Lp %N' "$HOME/Library/Application Support/com.oddomens.openconnect/data"
+          test "$(stat -f '%Lp' "$HOME/Library/Application Support/com.oddomens.openconnect/data")" = 700
+          # Quitting the app stops both servers.
+          kill "$PID"
+          for i in $(seq 30); do
+            curl -s -o /dev/null http://127.0.0.1:47380/api/health || break
+            sleep 1
+          done
+          ! curl -s -o /dev/null http://127.0.0.1:47380/api/health
+          ! curl -s -o /dev/null http://127.0.0.1:47381/studio/api/health
+
+      - name: Logs
+        if: always()
+        run: tail -n 100 "$HOME/Library/Logs/com.oddomens.openconnect/"*.log 2>/dev/null || echo "no logs"
+
+      - name: Keep the DMG
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openconnect-macos
+          path: dist/*
+
+  release:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openconnect-macos
+          path: dist
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "OpenConnect for Mac ${TAG#desktop-v}" \
+            --notes "OpenConnect for Mac (Apple silicon): runs OpenConnect on your Mac, or connects to your own OpenConnect server. Download OpenConnect-macOS.dmg, open it and drag OpenConnect to Applications."

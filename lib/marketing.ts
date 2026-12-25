@@ -9,6 +9,7 @@ import type { PromoTemplateId } from './prefs';
 export interface Listing {
   version: string | null;
   versionDate: string | null;    // YYYY-MM-DD of the current version
+  released?: string | null;      // YYYY-MM-DD, first on the App Store (missing from older cached copies)
   releaseNotes: string;
   description: string;
   price: string;                 // "Free", "$2.99"
@@ -74,6 +75,7 @@ async function lookup(appId: string, previous: Listing | null): Promise<Listing 
       result = {
         version: r.version || null,
         versionDate: r.currentVersionReleaseDate ? String(r.currentVersionReleaseDate).slice(0, 10) : null,
+        released: r.releaseDate ? String(r.releaseDate).slice(0, 10) : null,
         releaseNotes: r.releaseNotes || '',
         description: r.description || '',
         price: r.formattedPrice || (r.price === 0 ? 'Free' : ''),
@@ -123,6 +125,44 @@ export function featureList(description: string, max = 6): string[] {
   if (items.length >= 2) return items.slice(0, max);
   const sentences = plain(description).split(/(?<=[.!?])\s+|\n+/).slice(1);
   return sentences.map((l) => l.replace(/[.!]$/, '').trim()).filter((l) => l.length >= 12 && l.length <= 90).slice(0, max);
+}
+
+/**
+ * The Hook card's line: the description's first sentence, its last two words as the accent
+ * ("Your habits deserve better than a *simple checklist.*").
+ */
+export function hookLine(description: string): string {
+  const first = firstSentence(description, 90);
+  if (!first || first.endsWith('…')) return '';
+  const words = first.split(' ');
+  if (words.length < 4) return first;
+  return `${words.slice(0, -2).join(' ')} *${words.slice(-2).join(' ')}*`;
+}
+
+/** Spotlight's line: the description's first feature, when it's short enough to be a headline. */
+function spotlightLine(data: PromoData): string {
+  let first = featureList(data.listing?.description ?? '', 1)[0];
+  if (!first || first.length > 60) return '';
+  // Shouted (ALL CAPS) description lines read better in sentence case on a card.
+  if (first === first.toUpperCase()) first = first.charAt(0) + first.slice(1).toLowerCase();
+  const words = first.replace(/[.:]$/, '').split(' ');
+  return words.length < 3 ? first : `${words.slice(0, -2).join(' ')} *${words.slice(-2).join(' ')}*`;
+}
+
+/** Big Number's words under the figure, for what it counts (see bigNumber in share-render/promo.tsx). */
+export function numberLine(
+  data: { name: string },
+  kind: 'downloads' | 'countries' | 'rating' | 'ratings' | 'reviews' | 'version' | `anniversary:${string}` | 'custom',
+): string {
+  if (kind === 'downloads') return `downloads of *${data.name}* and counting`;
+  if (kind === 'countries') return `countries use *${data.name}*`;
+  if (kind === 'rating') return `average rating for *${data.name}*`;
+  if (kind === 'ratings') return `ratings for *${data.name}* and counting`;
+  if (kind === 'reviews') return `people reviewed *${data.name}*`;
+  if (kind === 'version') return `the newest *${data.name}* is here`;
+  // "2" + "years of Daybook on the App Store"
+  if (kind.startsWith('anniversary:')) return `${kind.slice(12).split(' ')[0].toLowerCase()} of *${data.name}* on the App Store`;
+  return `*${data.name}*`;
 }
 
 /** The first sentence of the description: a ready-made tagline. */
@@ -208,25 +248,39 @@ export async function promoData(appId: string): Promise<PromoData | null> {
 /** Each template's own wording, used where a card's text is left empty. */
 export function defaultCopy(t: PromoTemplateId, data: PromoData) {
   const version = data.listing?.version;
+  // *Stars* mark the accent words (see Headline in share-render/promo.tsx).
   const headline = {
-    launch: `Meet ${data.name}`,
-    update: version ? `Version\n${version}\nIs Here!` : `${data.name} just got better`,
-    screens: `See ${data.name}\nIn Action`,
-    loved: data.countries > 1 ? `Loved In\n${data.countries} Countries` : `People Love\n${data.name}`,
-    reviews: `People Love\n${data.name}`,
+    launch: `Meet *${data.name}*`,
+    hook: hookLine(data.listing?.description ?? '') || `Meet *${data.name}*`,
+    spotlight: spotlightLine(data) || `See *${data.name}*\nup close`,
+    cascade: `*${data.name}*\nat a glance`,
+    number: numberLine(data, data.downloads >= 100 ? 'downloads' : data.rating != null && data.ratingCount >= 3 ? 'rating' : 'custom'),
+    quote: '',
+    update: version ? `Version\n*${version}*\nIs Here!` : `*${data.name}* just got better`,
+    screens: `See *${data.name}*\nIn Action`,
+    loved: `Loved Around\n*The World*`,
+    reviews: `People Love\n*${data.name}*`,
     highlight: '',
-    download: `Get ${data.name}${data.listing?.price === 'Free' ? ' free' : ''}`,
-    feature: `Why\n${data.name}?`,
-    store: 'Now On The\nApp Store',
-    rated: data.rating != null && data.rating >= 4.5 && data.ratingCount > 0 ? 'Top Rated\nOn The App Store' : `People Love\n${data.name}`,
-    milestone: 'Thank You!',
+    download: `Get *${data.name}*${data.listing?.price === 'Free' ? ' free' : ''}`,
+    feature: `Why\n*${data.name}*?`,
+    store: 'Now On The\n*App Store*',
+    rated: data.rating != null && data.rating >= 4.5 && data.ratingCount > 0 ? '*Top Rated*\nOn The App Store' : `People Love\n*${data.name}*`,
+    milestone: 'Thank *You!*',
+    bleed: hookLine(data.listing?.description ?? '') || `This is *${data.name}*`,
+    steps: `How *${data.name}*\nworks`,
+    versus: `*${data.name}*\nvs. the rest`,
+    notify: `Stay on top with\n*${data.name}*`,
+    wall: `Everything in\n*${data.name}*`,
+    offer: `Try *${data.name}*\ntoday`,
   }[t];
   const description = data.listing?.description ?? '';
   const tagline =
-    t === 'milestone'
-      ? `To everyone using ${data.name}${data.countries > 1 ? ` in ${data.countries} countries` : ''}.`
+    t === 'hook' || t === 'spotlight' || t === 'cascade' || t === 'number' || t === 'quote' || t === 'bleed' || t === 'steps' || t === 'versus'
+      ? ''
+      : t === 'milestone'
+      ? `To everyone using ${data.name}.`
       : firstSentence(description);
   // Features lists the description's bullet points; What's New, the release notes.
-  const notes = t === 'feature' ? featureList(description).join('\n') : data.listing?.releaseNotes ?? '';
+  const notes = t === 'feature' || t === 'steps' || t === 'versus' || t === 'notify' ? featureList(description).join('\n') : data.listing?.releaseNotes ?? '';
   return { headline, tagline, cta: '', notes };
 }

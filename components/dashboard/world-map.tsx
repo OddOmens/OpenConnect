@@ -42,10 +42,18 @@ export type MapPoint = { code: string; value: number; label: string; color: stri
 
 const EASE = 0.18 // share of the remaining distance covered per frame
 
-/** The theme's border colour (what the base dots are drawn in), read from the CSS variables. */
+/**
+ * A theme colour from the CSS variables, as the canvas can't read `var(--…)` itself. Used for
+ * the base dots (--border) and the chart colours, so the map matches the charts in every theme.
+ */
+export function themeColor(name: string, fallback: string) {
+  if (typeof document === "undefined") return fallback
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v ? `hsl(${v})` : fallback
+}
+
 function baseDotColor() {
-  const v = getComputedStyle(document.documentElement).getPropertyValue("--border").trim()
-  return v ? `hsl(${v})` : "#27272a"
+  return themeColor("--border", "#27272a")
 }
 
 /**
@@ -355,7 +363,7 @@ export function WorldMap({ sales, store, metric: picked, currency, onMetric, hid
           code: v.code,
           value: v.value,
           label: metric === "downloads" ? fmtNumber(v.value) : fmtMoney(v.value, currency),
-          color: metric === "downloads" ? "#3b82f6" : "#ec4899",
+          color: metric === "downloads" ? themeColor("--chart-1", "#3b82f6") : themeColor("--chart-5", "#ec4899"),
           weight: Math.log10(v.value + 1) / Math.log10(max + 1),
         })
       }
@@ -368,7 +376,7 @@ export function WorldMap({ sales, store, metric: picked, currency, onMetric, hid
       for (const c of store) {
         const best = Math.min(...Object.values(c.ranks).map((r) => r.rank))
         if (!Number.isFinite(best)) continue
-        out.push({ code: c.country_code, value: best, label: `#${best}`, color: "#f59e0b", weight: 1 - (best - 1) / 100 })
+        out.push({ code: c.country_code, value: best, label: `#${best}`, color: themeColor("--chart-3", "#f59e0b"), weight: 1 - (best - 1) / 100 })
       }
     }
     return out.sort((a, b) => (metric === "rank" ? a.value - b.value : b.value - a.value))

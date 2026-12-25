@@ -3,14 +3,18 @@ import { useEffect, useState } from 'react';
 export type ColorTheme = 'light' | 'dark' | 'system';
 
 const valid = (v: unknown): v is ColorTheme => v === 'light' || v === 'dark' || v === 'system';
+// Inside OpenConnect, its Settings decide light/dark and the interface size for every page.
+const hostTheme = () => (typeof document !== 'undefined' ? document.documentElement.dataset.ocTheme : undefined);
+const hostScale = () => (typeof document !== 'undefined' ? document.documentElement.dataset.uiScale : undefined);
+
 const read = (): ColorTheme => {
+  const oc = hostTheme();
+  if (valid(oc)) return oc;
   try {
     const v = localStorage.getItem('appshot.theme');
     if (valid(v)) return v;
   } catch {}
-  // Inside OpenConnect: its light/dark setting, until one is picked here.
-  const oc = typeof document !== 'undefined' ? document.documentElement.dataset.ocTheme : undefined;
-  return valid(oc) ? oc : 'system';
+  return 'system';
 };
 
 function apply(theme: ColorTheme) {
@@ -24,7 +28,7 @@ export function useColorTheme(): [ColorTheme, (t: ColorTheme) => void] {
   useEffect(() => {
     apply(theme);
     try {
-      localStorage.setItem('appshot.theme', theme);
+      if (!valid(hostTheme())) localStorage.setItem('appshot.theme', theme);
     } catch {}
     if (theme !== 'system') return;
     const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -53,6 +57,8 @@ export function autoUiScale(): number {
 }
 
 const readScale = (): UiScale => {
+  const oc = hostScale();
+  if (oc) return oc === 'auto' ? 'auto' : UI_SCALES.includes(Number(oc) as UiScale) ? (Number(oc) as UiScale) : 'auto';
   try {
     const v = localStorage.getItem('appshot.uiScale');
     if (v === 'auto' || v === null) return 'auto';
@@ -70,7 +76,7 @@ export function useUiScale(): [UiScale, (s: UiScale) => void, number] {
     document.documentElement.style.fontSize = `${16 * value}px`;
     document.documentElement.style.setProperty('--ui-scale', String(value));
     try {
-      localStorage.setItem('appshot.uiScale', String(scale));
+      if (!hostScale()) localStorage.setItem('appshot.uiScale', String(scale));
     } catch {}
   }, [scale, value]);
   return [scale, setScale, value];

@@ -122,7 +122,9 @@ export interface SearchHit {
 export async function searchStore(term: string, country: string): Promise<SearchHit[]> {
   const params = new URLSearchParams({ term, country: country.toLowerCase(), entity: 'software', limit: '200' });
   const body = await getJson(`https://itunes.apple.com/search?${params}`);
-  return (body?.results || [])
+  // No answer is a failed search, not "no results": recording it would rank every app "200+".
+  if (!body) throw new Error(`App Store search gave no answer for "${term}" in ${country}`);
+  return (body.results || [])
     .filter((r: any) => r.wrapperType === 'software' || r.kind === 'software')
     .map((r: any) => ({
       id: String(r.trackId),
@@ -153,9 +155,10 @@ const hintGate = { next: 0 };
 
 /**
  * What App Store search suggests as someone types `prefix`, most searched first. Empty for a
- * storefront without a known id. Unofficial endpoint: treat an error as "no suggestions".
+ * storefront without a known id. Unofficial endpoint: an error counts as "no suggestions",
+ * unless `strict`, where it throws, so a throttled request is never stored as "never suggested".
  */
-export async function searchHints(prefix: string, country: string): Promise<string[]> {
+export async function searchHints(prefix: string, country: string, strict = false): Promise<string[]> {
   const storefront = STOREFRONT_IDS[country.toUpperCase()];
   if (!storefront || !prefix.trim()) return [];
   const now = Date.now();
@@ -167,12 +170,13 @@ export async function searchHints(prefix: string, country: string): Promise<stri
       `https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=Software&term=${encodeURIComponent(prefix)}`,
       { cache: 'no-store', headers: { 'User-Agent': 'OpenConnect/1.0', 'X-Apple-Store-Front': `${storefront}-1,29` } }
     );
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Search suggestions → HTTP ${res.status}`);
     const xml = await res.text();
     const decode = (s: string) =>
       s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
     return [...xml.matchAll(/<key>term<\/key>\s*<string>([^<]*)<\/string>/g)].map((m) => decode(m[1]).trim()).filter(Boolean);
-  } catch {
+  } catch (e) {
+    if (strict) throw e;
     return [];
   }
 }

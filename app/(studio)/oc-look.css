@@ -1,0 +1,54 @@
+/* Inside OpenConnect the editor's chrome takes the dashboard's look (app/(dashboard)/globals.css):
+   its greys, grey canvas, blue accent, Inter and light card shadow, so the studio matches the other
+   pages. The slides keep their own colours and fonts. <html data-oc-theme> is only set here, and
+   the extra attribute outranks the studio's own :root and :root[data-theme='dark'] rules. */
+:root[data-oc-theme] {
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(0 0% 9%);
+  --card: hsl(0 0% 100%);
+  --sidebar: hsl(0 0% 100%);
+  --muted: hsl(240 4.8% 95.9%);
+  --muted-foreground: hsl(0 0% 45.1%);
+  --accent: hsl(240 4.8% 95.9%);
+  --border: hsl(0 0% 91%);
+  --input: hsl(0 0% 87.8%);
+  --ring: hsl(227.9 89.4% 62.9%);
+  --primary: hsl(0 0% 9%);
+  --primary-foreground: hsl(0 0% 100%);
+  --destructive: hsl(0 73.8% 53.5%);
+  --board: hsl(240 4.8% 95.9%);
+  --section: hsl(240 4.8% 95.9%);
+  --select: hsl(228 69% 54.5%);
+  --select-soft: hsl(228 69% 54.5% / 0.12);
+  --panel-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --radius: 0.625rem;
+  font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  font-feature-settings: "cv11", "ss03";
+}
+:root[data-oc-theme][data-theme='dark'] {
+  --background: hsl(240 4% 9.8%);
+  --foreground: hsl(0 0% 92.9%);
+  --card: hsl(240 4% 9.8%);
+  --sidebar: hsl(240 4% 9.8%);
+  --muted: hsl(240 4.1% 14.3%);
+  --muted-foreground: hsl(240 2.3% 57.1%);
+  --accent: hsl(240 4.1% 14.3%);
+  --border: hsl(240 3.4% 17.1%);
+  --input: hsl(240 2.9% 20.6%);
+  --ring: hsl(228.1 95.8% 72.2%);
+  --primary: hsl(0 0% 92.9%);
+  --primary-foreground: hsl(240 4% 9.8%);
+  --destructive: hsl(0 100% 71%);
+  --board: hsl(240 3.4% 5.7%);
+  --section: hsl(240 4.1% 14.3%);
+  --select: hsl(228.1 95.8% 72.2%);
+  --select-soft: hsl(228.1 95.8% 72.2% / 0.14);
+  --panel-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+/* The side bar's current place in the dashboard's selected-row grey, like the other pages. */
+:root[data-oc-theme] .rail.hosted {
+  --accent: hsl(240 4.8% 95.9%);
+}
+:root[data-oc-theme][data-theme='dark'] .rail.hosted {
+  --accent: hsl(240 5% 15.7%);
+}

@@ -103,15 +103,15 @@ export function StoreTable({ data, apps, selectedAppId, hiddenColumns, onColumns
         {cat && (
           <span className="tabular-nums">
             <span className={cn("font-semibold", cat.rank <= 10 && "text-amber-600 dark:text-amber-400")}>#{cat.rank}</span>
-            <span className="ml-1 text-[11px] text-muted-foreground">{genreName(cat.genre_id)}</span>
+            <span className="ml-1 text-2xs text-muted-foreground">{genreName(cat.genre_id)}</span>
           </span>
         )}
         {all && (
-          <span className="tabular-nums text-[11px] text-muted-foreground">
+          <span className="tabular-nums text-2xs text-muted-foreground">
             #{all.rank} overall
           </span>
         )}
-        {!selectedAppId && <span className="text-[10px] text-muted-foreground">{appName((cat || all)!.apple_id)}</span>}
+        {!selectedAppId && <span className="text-2xs text-muted-foreground">{appName((cat || all)!.apple_id)}</span>}
       </div>
     )
   }
@@ -197,7 +197,7 @@ export function StoreTable({ data, apps, selectedAppId, hiddenColumns, onColumns
                     <TableCell className="whitespace-nowrap font-medium">
                       <span className="mr-2">{countryToFlag(r.code)}</span>
                       {r.name}
-                      {!r.data?.available && <span className="ml-2 text-[11px] font-normal text-muted-foreground">not available</span>}
+                      {!r.data?.available && <span className="ml-2 text-2xs font-normal text-muted-foreground">not available</span>}
                     </TableCell>
                     {cols.includes("rating") && <TableCell><Stars value={r.data?.rating_count ? r.data.rating : null} /></TableCell>}
                     {cols.includes("rating_count") && <TableCell className="text-right tabular-nums">{r.data ? fmtNumber(r.data.rating_count) : "—"}</TableCell>}
@@ -220,7 +220,7 @@ export function StoreTable({ data, apps, selectedAppId, hiddenColumns, onColumns
                 )}
               </TableBody>
             </Table>
-          <p className="mt-2 text-[11px] text-muted-foreground">
+          <p className="mt-2 text-2xs text-muted-foreground">
             Rankings come from Apple&apos;s public top-100 charts for each storefront: each app&apos;s own category plus the overall chart. “—” means not in the top 100.
           </p>
         </>

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { ChevronDown, LayoutGrid } from "lucide-react"
 import { Section, EmptyState } from "./section"
-import { InteractiveMap, MapPoint } from "./world-map"
+import { InteractiveMap, MapPoint, themeColor } from "./world-map"
 import type { App } from "./app-selector"
 import { TERRITORIES, TERRITORY_BY_CODE, countryToFlag } from "@/lib/territories"
 import type { ReachItem } from "@/lib/prefs"
@@ -21,8 +21,9 @@ export interface ReachData {
   apps: Record<string, ReachEntry>
 }
 
-const REACHED = "#3b82f6"
-const NEW = "#10b981"
+// The same theme colours as the charts (read at draw time: the map is a canvas).
+const REACHED = () => themeColor("--chart-1", "#3b82f6")
+const NEW = () => themeColor("--chart-2", "#10b981")
 const NOT_REACHED = "rgba(113, 113, 122, 0.45)"
 
 /** "2025-03-14" → "Mar 2025"; yearly-only history (Jan 1) → just the year. */
@@ -63,7 +64,7 @@ export function ReachPanel({ data, apps, selectedAppId, onSelectApp, range, hidd
           code: t.code,
           value: first ? 1 : 0,
           label: "",
-          color: !first ? NOT_REACHED : isNew(first) ? NEW : REACHED,
+          color: !first ? NOT_REACHED : isNew(first) ? NEW() : REACHED(),
           weight: first ? 0.45 : 0.08,
         }
       }),
@@ -110,8 +111,8 @@ export function ReachPanel({ data, apps, selectedAppId, onSelectApp, range, hidd
                     )}
                   />
                   <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
-                    <Legend color={REACHED} label="Reached" />
-                    {showNew && <Legend color={NEW} label="New in this period" />}
+                    <Legend color={REACHED()} label="Reached" />
+                    {showNew && <Legend color={NEW()} label="New in this period" />}
                     <Legend color={NOT_REACHED} label="Not reached yet" />
                   </div>
                 </div>

@@ -7,5 +7,5 @@ export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
   await requireSignIn()
-  return <SettingsView initial={settingsResponse() as ServerSettings} apps={appsResponse().apps as any} version={pkg.version} />
+  return <SettingsView initial={settingsResponse() as ServerSettings} apps={appsResponse().apps as any} removed={appsResponse().removed} version={pkg.version} />
 }

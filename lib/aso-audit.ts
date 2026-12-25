@@ -9,8 +9,13 @@
 
 export const LIMITS = { name: 30, subtitle: 30, keywords: 100, promotional_text: 170, description: 4000 } as const;
 export type ListingField = keyof typeof LIMITS;
+const FIELD_NAMES: Record<ListingField, string> = {
+  name: 'The name', subtitle: 'The subtitle', keywords: 'The keyword field', promotional_text: 'Promotional text', description: 'The description',
+};
 
 export interface ListingText {
+  /** e.g. "en-US"; English-only rules (filler words, plurals) only run on English listings. */
+  locale?: string;
   name: string;
   subtitle: string;
   keywords: string;
@@ -36,7 +41,8 @@ export interface KeywordTerm {
 }
 
 export interface AuditResult {
-  score: number; // 0-100
+  /** 0-100: the share of the 160 indexed characters (name, subtitle, keywords) doing work for search. */
+  score: number;
   issues: AuditIssue[];
   terms: KeywordTerm[];
   /** Characters of the 100 that do no work: spaces after commas, duplicates, wasted terms. */
@@ -46,11 +52,19 @@ export interface AuditResult {
   indexedWords: string[];
 }
 
-// Words Apple matches without them being in the keyword field, or that nobody searches alone.
+// Words that match in every language without being in the keyword field.
+const PLATFORM = ['app', 'apps', 'iphone', 'ipad', 'ios', 'apple'];
+// English filler: words Apple adds on its own or nobody searches alone. Only checked on English listings.
 const GENERIC = new Set([
-  'app', 'apps', 'application', 'free', 'the', 'a', 'an', 'and', 'or', 'of', 'for', 'with', 'to', 'in', 'on', 'my', 'your',
-  'iphone', 'ipad', 'ios', 'apple', 'best', 'new', 'top',
+  ...PLATFORM,
+  'application', 'free', 'the', 'a', 'an', 'and', 'or', 'of', 'for', 'with', 'to', 'in', 'on', 'my', 'your',
 ]);
+const PLATFORM_ONLY = new Set(PLATFORM);
+const isEnglish = (locale?: string) => !locale || /^en(-|$)/i.test(locale);
+
+/** How the score is worked out, for its tooltip. */
+export const SCORE_FORMULA =
+  'Share of the 160 characters App Store search indexes (name 30, subtitle 30, keywords 100) that do work: wasted, repeated and unused characters don’t count, and a field over its limit counts as 0 because App Store Connect won’t take it.';
 
 /** Lowercase words: letters and digits in any script; apostrophes and hyphens split words, as search does. */
 export function words(text: string): string[] {
@@ -79,6 +93,8 @@ export function splitKeywords(field: string): string[] {
  */
 export function auditListing(l: ListingText, opts: { category?: string | null } = {}): AuditResult {
   const issues: AuditIssue[] = [];
+  const english = isEnglish(l.locale);
+  const generic = english ? GENERIC : PLATFORM_ONLY;
   const nameWords = new Set(words(l.name));
   const subtitleWords = new Set(words(l.subtitle));
   const category = new Set(words(opts.category || ''));
@@ -98,9 +114,9 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
     if (seenTerms.has(key)) waste = 'duplicate';
     else if (ws.every((w) => nameWords.has(w))) waste = 'in-name';
     else if (ws.every((w) => nameWords.has(w) || subtitleWords.has(w))) waste = 'in-subtitle';
-    else if (ws.every((w) => GENERIC.has(w))) waste = 'generic';
+    else if (ws.every((w) => generic.has(w))) waste = 'generic';
     else if (ws.every((w) => category.has(w))) waste = 'category';
-    else if (ws.length === 1 && singulars.has(singular(ws[0]))) waste = 'plural';
+    else if (english && ws.length === 1 && singulars.has(singular(ws[0]))) waste = 'plural';
     seenTerms.add(key);
     ws.forEach((w) => {
       seenWords.set(w, (seenWords.get(w) || 0) + 1);
@@ -130,7 +146,7 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
     ['duplicate', 'warn', 'Repeated keywords', 'Each keyword counts once.'],
     ['in-name', 'warn', 'Keywords already in the app name', 'The name is indexed too; repeating its words gains nothing.'],
     ['in-subtitle', 'warn', 'Keywords already in the subtitle', 'The subtitle is indexed too; repeating its words gains nothing.'],
-    ['generic', 'warn', 'Words search ignores or adds itself', 'Words like “app” and “free” match anyway.'],
+    ['generic', 'warn', 'Words search ignores or adds itself', english ? 'Words like “app”, “free” and “the” match anyway.' : 'Words like “app” and “iPhone” match anyway.'],
     ['category', 'info', 'Your category’s name', 'Apps usually match their category’s name without it.'],
     ['plural', 'info', 'Singular and plural of the same word', 'Search often matches both forms; keeping one frees room.'],
   ];
@@ -140,9 +156,9 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
     issues.push({ severity, field: 'keywords', title, detail: `${listTerms(ts)}. ${detail}`, wasted: ts.reduce((n, t) => n + chars(t) + 1, 0) });
   }
   // Words repeated across phrases ("habit tracker,habit app") are spent twice: search combines words on its own.
-  const repeated = [...seenWords.entries()].filter(([w, n]) => n > 1 && !GENERIC.has(w)).map(([w]) => w);
+  const repeated = [...seenWords.entries()].filter(([w, n]) => n > 1 && !generic.has(w)).map(([w]) => w);
   if (repeated.length) {
-    const wasted = [...seenWords.entries()].filter(([w, n]) => n > 1 && !GENERIC.has(w)).reduce((s, [w, n]) => s + (n - 1) * (chars(w) + 1), 0);
+    const wasted = [...seenWords.entries()].filter(([w, n]) => n > 1 && !generic.has(w)).reduce((s, [w, n]) => s + (n - 1) * (chars(w) + 1), 0);
     issues.push({
       severity: 'info', field: 'keywords', wasted,
       title: 'Words repeated across keyword phrases',
@@ -150,10 +166,14 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
     });
   }
   if (raw.trim() && unusedChars >= 8) {
+    // Sized from this field's own words, not a guessed average.
+    const kept = terms.filter((t) => !t.waste)
+    const avg = kept.length ? kept.reduce((n, t) => n + chars(t.term), 0) / kept.length : 7;
+    const more = Math.max(1, Math.floor(unusedChars / (avg + 1)));
     issues.push({
       severity: unusedChars >= 25 ? 'warn' : 'info', field: 'keywords',
       title: `${unusedChars} characters left`,
-      detail: `Room for about ${Math.max(1, Math.floor(unusedChars / 8))} more keyword${unusedChars >= 16 ? 's' : ''}.`,
+      detail: `Room for about ${more} more word${more === 1 ? '' : 's'} the length of the ones you have.`,
     });
   }
 
@@ -165,7 +185,7 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
   } else if (subtitleLen < 20) {
     issues.push({ severity: 'info', field: 'subtitle', title: `Subtitle uses ${subtitleLen} of 30 characters`, detail: 'The subtitle is indexed; spare room is room for a keyword.' });
   }
-  const subtitleRepeats = [...subtitleWords].filter((w) => nameWords.has(w) && !GENERIC.has(w));
+  const subtitleRepeats = [...subtitleWords].filter((w) => nameWords.has(w) && !generic.has(w));
   if (subtitleRepeats.length) {
     issues.push({
       severity: 'warn', field: 'subtitle', title: 'Subtitle repeats words from the name',
@@ -186,17 +206,26 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
     issues.push({ severity: 'info', field: 'description', title: `Short description (${descLen} characters)`, detail: 'Not indexed for search on iOS, but it is what people read before tapping Get.' });
   }
 
+  // --- Limits ------------------------------------------------------------------------------
+  // App Store Connect refuses a field over its limit, so it's an error, not a detail.
+  const over: Partial<Record<ListingField, number>> = {};
+  for (const field of Object.keys(LIMITS) as ListingField[]) {
+    const n = chars(l[field]);
+    if (n > LIMITS[field]) {
+      over[field] = n;
+      issues.push({ severity: 'error', field, title: `${FIELD_NAMES[field]} is ${n - LIMITS[field]} over the ${LIMITS[field]}-character limit`, detail: 'App Store Connect won’t save it like this.' });
+    }
+  }
+
   // --- Score -------------------------------------------------------------------------------
+  // What it measures: how many of the 160 indexed characters do work for search. Nothing else
+  // goes in (the description and promotional text aren't indexed), so it can be checked by hand.
   const wastedChars = Math.min(LIMITS.keywords, spaces + wastedTermChars);
-  const fill = (n: number, max: number) => Math.min(1, n / max);
-  const keywordWork = raw.trim() ? Math.max(0, (used - wastedChars) / LIMITS.keywords) : 0;
+  const subtitleWasted = subtitleRepeats.reduce((n, w) => n + chars(w) + 1, 0);
+  const work = (field: 'name' | 'subtitle' | 'keywords', useful: number) => (over[field] ? 0 : Math.max(0, Math.min(LIMITS[field], useful)));
+  const indexed = LIMITS.name + LIMITS.subtitle + LIMITS.keywords;
   const score = Math.round(
-    15 * fill(nameLen, 24) +
-      20 * (l.subtitle?.trim() ? fill(subtitleLen, 26) : 0) +
-      45 * keywordWork +
-      10 * (subtitleRepeats.length ? 0.4 : 1) +
-      5 * (l.promotional_text?.trim() ? 1 : 0) +
-      5 * fill(descLen, 1500)
+    (100 * (work('name', nameLen) + work('subtitle', subtitleLen - subtitleWasted) + work('keywords', raw.trim() ? used - wastedChars : 0))) / indexed
   );
 
   const order: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
@@ -210,14 +239,15 @@ export function auditListing(l: ListingText, opts: { category?: string | null } 
  * already in the name or subtitle, no generic words. Multi-word phrases are split into words
  * when that saves room (search recombines them).
  */
-export function cleanKeywords(l: Pick<ListingText, 'name' | 'subtitle' | 'keywords'>, opts: { category?: string | null } = {}): string {
+export function cleanKeywords(l: Pick<ListingText, 'name' | 'subtitle' | 'keywords' | 'locale'>, opts: { category?: string | null } = {}): string {
+  const generic = isEnglish(l.locale) ? GENERIC : PLATFORM_ONLY;
   const taken = new Set([...words(l.name), ...words(l.subtitle)]);
   const category = new Set(words(opts.category || ''));
   const out: string[] = [];
   const seen = new Set<string>();
   for (const term of splitKeywords(l.keywords)) {
     for (const w of words(term)) {
-      if (taken.has(w) || seen.has(w) || GENERIC.has(w) || category.has(w)) continue;
+      if (taken.has(w) || seen.has(w) || generic.has(w) || category.has(w)) continue;
       seen.add(w);
       out.push(w);
     }
@@ -245,4 +275,16 @@ export function keywordCoverage(term: string, l: Pick<ListingText, 'name' | 'sub
 
 export function isGenericWord(w: string): boolean {
   return GENERIC.has(w);
+}
+
+// --- Keyword signals --------------------------------------------------------------------------
+// Popularity (from search suggestions) and difficulty (from the top 10) are estimates, so these
+// thresholds live in one place and every hint built on them says it's an estimate.
+
+/** Estimated popularity at which a keyword counts as searched a lot. */
+export const SEARCHED_A_LOT = 40;
+
+/** An opening: searched fairly often, a beatable top 10, and the app isn't in it yet. */
+export function isOpening(k: { popularity: number | null; difficulty: number | null; rank: number | null }): boolean {
+  return (k.popularity ?? 0) >= 35 && (k.difficulty ?? 100) <= 45 && (k.rank == null || k.rank > 10);
 }

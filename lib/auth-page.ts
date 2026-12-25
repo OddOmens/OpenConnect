@@ -2,7 +2,7 @@
 
 import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { authEnabled, passwordSource, sessionValid, trustedHost, SESSION_COOKIE } from './auth';
+import { authEnabled, desktopToken, passwordSource, sessionValid, trustedHost, SESSION_COOKIE } from './auth';
 
 export async function pageAuthState(): Promise<'setup' | 'login' | 'ok'> {
   if (!authEnabled()) {
@@ -10,8 +10,10 @@ export async function pageAuthState(): Promise<'setup' | 'login' | 'ok'> {
     if (!trustedHost((await headers()).get('host'))) notFound();
     return 'ok';
   }
-  if (!passwordSource()) return 'setup';
-  return sessionValid((await cookies()).get(SESSION_COOKIE)?.value) ? 'ok' : 'login';
+  const signedIn = sessionValid((await cookies()).get(SESSION_COOKIE)?.value);
+  // The Mac app's window has a session from /api/auth/desktop, with no password set at all.
+  if (!passwordSource()) return desktopToken() && signedIn ? 'ok' : 'setup';
+  return signedIn ? 'ok' : 'login';
 }
 
 /** Sends anyone who isn't signed in to /login, and back to `next` (a path here) afterwards. */

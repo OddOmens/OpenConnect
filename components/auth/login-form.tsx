@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Lock } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { inputCls } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
@@ -42,11 +42,12 @@ export function LoginForm({ mode, minLength, passwordFromEnv, next = '/' }: Prop
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-lg border border-border bg-card p-6 shadow-xs">
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-muted-foreground" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icon.svg" alt="" className="h-7 w-7 rounded-lg ring-1 ring-border" />
             <h1 className="text-lg font-semibold tracking-tight">OpenConnect</h1>
           </div>
           <p className="text-sm text-muted-foreground">
@@ -93,7 +94,7 @@ export function LoginForm({ mode, minLength, passwordFromEnv, next = '/' }: Prop
         {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
 
         <Button type="submit" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {setup ? 'Set password and continue' : 'Sign in'}
         </Button>
       </form>
